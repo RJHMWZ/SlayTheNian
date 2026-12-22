@@ -217,10 +217,18 @@ namespace Sleigh.Editor
             camera.Reset();
             camera.Apply(stage.worldLayer);
             Debug.Log("CAMERA_INPUT_PASS: full impulse during drag, fixed hit slots and target regions, shared world and effect plane.");
+            // Some Unity Mono builds return zero even with a known allocation.
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            var control = new byte[65536];
+            bool supported = GC.GetAllocatedBytesForCurrentThread() - start >= control.Length;
+            GC.KeepAlive(control);
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 1000; i++) targetAt(new Vector2(450, 180));
-            Require(GC.GetAllocatedBytesForCurrentThread() == before, "target lookup allocates no managed memory");
-            Debug.Log("POLISH_COMBAT_INPUT_PASS: multi-touch drag isolation, focus cleanup, equivalent hit regions and zero-allocation target lookup.");
+            if (supported)
+                Require(GC.GetAllocatedBytesForCurrentThread() == before, "target lookup allocates no managed memory");
+            else
+                Debug.Log("TARGET_GC_UNVERIFIED: thread allocation counter did not detect the control. Check Profiler GC.Alloc samples.");
+            Debug.Log("POLISH_COMBAT_INPUT_PASS: multi-touch drag isolation, focus cleanup and equivalent hit regions.");
         }
     }
 }

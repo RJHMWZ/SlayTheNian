@@ -7,6 +7,10 @@ namespace Sleigh
     [RequireComponent(typeof(CanvasRenderer))]
     public class PixelLabel : MaskableGraphic
     {
+        // CardSurfaceMesh edits this VertexHelper directly. The legacy Mesh path
+        // reads the vertex channels back into managed arrays for every modifier.
+        protected PixelLabel() { useLegacyMeshGeneration = false; }
+
         public string text=""; public float fontScale=1; public int align; public bool shadow=true,wrap;
         [System.NonSerialized] public bool outlined;
         [System.NonSerialized] public float lineGap;

@@ -19,6 +19,7 @@ namespace Sleigh
         bool powerAim;
         int potionAim = -1;
         RectTransform dragGhost, handRoot, battleControls;
+        GraphicRaycaster handRaycaster;
         int dragPointer = int.MinValue;
         PixelLabel orbNumber, drawNumber, discardNumber, consumedNumber, comboNumber;
         Image powerFill, energyOrb;
@@ -247,6 +248,7 @@ namespace Sleigh
         {
             if (ScreenName != "Combat" || battle == null) return;
             foreach (var actor in actors.Values) { actor.meters = actor.hud = null; actor.healthFill = actor.ghostFill = actor.previewFill = null; actor.pips = actor.pipPreview = null; actor.intentLabel = null; }
+            countersValid = false;
             controlsPower = battle.Power; controlsTurn = battle.Turn; doubleAtStart = battle.DoubleNext;
             priorHand.Clear();
             foreach (var visual in handOrder) priorHand[visual.gift.Uid] = visual;
@@ -256,6 +258,17 @@ namespace Sleigh
             Hot(ui, 0, 45, 640, 206, () => { if (!busy || acceptingNext) CancelAim(); });
             foreach (var u in new[] { battle.Player }.Concat(battle.Units)) if (!Display(u).Dead) BuildUnitHud(AddActor(u));
             handRoot = Acquire(ui, "BattleHand", "Hand (reused gift slots)");
+            // Rotated cards animate independently of the pixel-snapped HUD. Keep
+            // the inherited sort order and raycast each card in its original slot.
+            if (Application.isPlaying && !IsBaking)
+            {
+                var handCanvas = Ensure<Canvas>(handRoot);
+                handCanvas.overridePixelPerfect = true;
+                handCanvas.pixelPerfect = false;
+                handCanvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1;
+                handRaycaster = Ensure<GraphicRaycaster>(handRoot);
+                handRaycaster.enabled = !modal;
+            }
             var cards = IsBaking ? battle.Hand : usingVisualNumbers ? presentedHand : battle.Hand;
             if (!usingVisualNumbers) { presentedHand.Clear(); presentedHand.AddRange(battle.Hand.Select(g => g.Copy())); }
             foreach (var g in cards.ToArray()) MakeHandVisual(g, false);
@@ -342,6 +355,22 @@ namespace Sleigh
             Button(m, 265, 315, 110, 25, "BACK", CloseModal);
         }
 
+        static float HealthWidth(Unit u) => 56 * Mathf.Max(0, u.Hp) / u.MaxHp;
+        static Color HealthTint(Unit u) =>
+            u.Block > 0 ? Hex(0x4d9ade) : u.Hp * 4 <= u.MaxHp ? Hex(0xff8834) : Hex(0xe23d48);
+
+        static void UpdateHitMeter(ActorVisual actor)
+        {
+            var unit = actor.frame;
+            int hp = Mathf.Max(0, unit.Hp);
+            float width = HealthWidth(unit);
+            actor.healthFill.rectTransform.sizeDelta = new Vector2(width, 5);
+            actor.healthEdge.rectTransform.sizeDelta = new Vector2(width, 1);
+            actor.healthFill.color = HealthTint(unit);
+            actor.hpLabel.Set(hp + "/" + unit.MaxHp);
+            // ActorVisual.Tick owns the delayed white bar, including during a combo.
+        }
+
         void BuildUnitHud(ActorVisual a)
         {
             var u = a.frame = Display(a.unit);
@@ -355,8 +384,8 @@ namespace Sleigh
                 p = a.meters = Acquire(a.hud, "Meters", "Health and affinity", 0, 0, 1, 1);
                 FestivalInlay.Draw(p, FestivalInlay.Style.Badge, -32, -3, 64, u.IsPlayer ? 23 : 27, Hex(0x1d1120, .96f)); Rect(p, -28, 0, 56, 5, Hex(0x3a1018));
                 a.ghostFill = Rect(p, -28, 0, 56 * Mathf.Max(0, a.ghost) / u.MaxHp, 5, Color.white);
-                a.healthFill = Rect(p, -28, 0, Mathf.Round(56 * Mathf.Max(0, u.Hp) / u.MaxHp), 5, u.Block > 0 ? Hex(0x4d9ade) : u.Hp * 4 <= u.MaxHp ? Hex(0xff8834) : Hex(0xe23d48));
-                a.healthEdge = Rect(p, -28, 0, Mathf.Round(56 * Mathf.Max(0, u.Hp) / u.MaxHp), 1, Hex(0xffffff, .35f));
+                a.healthFill = Rect(p, -28, 0, HealthWidth(u), 5, HealthTint(u));
+                a.healthEdge = Rect(p, -28, 0, HealthWidth(u), 1, Hex(0xffffff, .35f));
                 a.previewFill = Rect(p, 0, 0, 0, 5, Color.clear);
                 int textY = 6;
                 if (!u.IsPlayer)
@@ -575,17 +604,21 @@ namespace Sleigh
                 if (!cue.frame.Dead || actors.ContainsKey(cue.unit))
                 {
                     var actor = AddActor(cue.unit);
-                    bool dirty = !actor.hud || !SameHud(actor.frame, cue.frame);
+                    bool sameDetails = actor.hud && SameHudDetails(actor.frame, cue.frame);
+                    bool dirty = !sameDetails || actor.frame.Hp != cue.frame.Hp;
                     string oldId = actor.frame?.Id; actor.frame = cue.frame;
                     if (oldId != cue.frame.Id && cue.kind != "transform") UpdateActorArt(actor);
-                    if (dirty && cue.kind != "death" && cue.kind != "charm" && cue.kind != "flee" && cue.kind != "transform") BuildUnitHud(actor);
+                    if (dirty && sameDetails && cue.kind == "hit" && !cue.frame.Charmed && !cue.frame.Dead &&
+                        actor.meters && actor.healthFill && actor.healthEdge && actor.hpLabel)
+                        UpdateHitMeter(actor);
+                    else if (dirty && cue.kind != "death" && cue.kind != "charm" && cue.kind != "flee" && cue.kind != "transform") BuildUnitHud(actor);
                 }
             }
             UpdateBattleCounters();
         }
-        static bool SameHud(Unit a, Unit b)
+        static bool SameHudDetails(Unit a, Unit b)
         {
-            if (a == null || b == null || a.Id != b.Id || a.Hp != b.Hp || a.MaxHp != b.MaxHp ||
+            if (a == null || b == null || a.Id != b.Id || a.MaxHp != b.MaxHp ||
                 a.Block != b.Block || a.Pips != b.Pips || a.PipMax != b.PipMax ||
                 a.Soft != b.Soft || a.SoftHit != b.SoftHit || a.Move != b.Move || a.Charmed != b.Charmed ||
                 a.SkipTurn != b.SkipTurn || a.Dead != b.Dead || a.Status.Count != b.Status.Count) return false;
@@ -598,15 +631,21 @@ namespace Sleigh
         bool KeepHand(BattleCue[] cues)
         {
             if (controlsPower != battle.Power || controlsTurn != battle.Turn || handOrder.Count != battle.Hand.Count) return false;
-            bool played = false;
+            // Pure pile moves and damage waves already updated every affected widget.
+            // Other non-card actions (notably potions) can change the inventory.
+            bool played = false, playerHit = false, incremental = cues.Length > 0;
             foreach (var cue in cues)
             {
                 if (cue.kind == "gift") played = true;
+                if (cue.kind == "hit" && cue.unit == battle.Player) playerHit = true;
+                if (cue.kind != "draw" && cue.kind != "shuffle" && cue.kind != "handDiscard" &&
+                    cue.kind != "melt" && cue.kind != "addDiscard" && cue.kind != "attack" &&
+                    cue.kind != "hit" && cue.kind != "blocked" && cue.kind != "wrapBreak") incremental = false;
                 if (cue.kind == "ready" || cue.kind == "transform" || cue.kind == "charm" ||
                     cue.kind == "love" || cue.kind == "hate" || cue.kind == "spawn" ||
-                    cue.unit == battle.Player && (cue.kind == "buff" || cue.kind == "debuff" || cue.kind == "block" || cue.kind == "hit")) return false;
+                    cue.unit == battle.Player && (cue.kind == "buff" || cue.kind == "debuff" || cue.kind == "block")) return false;
             }
-            if (!played || doubleAtStart != battle.DoubleNext) return false;
+            if ((!incremental && (!played || playerHit)) || doubleAtStart != battle.DoubleNext) return false;
             for (int i = 0; i < handOrder.Count; i++)
             {
                 var v = handOrder[i]; var g = battle.Hand[i];
@@ -621,6 +660,9 @@ namespace Sleigh
             return true;
         }
         bool doubleAtStart;
+
+        bool countersValid;
+        int shownEnergy, shownMaxEnergy, shownDraw, shownDiscard, shownConsumed, shownPower;
 
         void UpdateBattleCounters()
         {
@@ -637,10 +679,16 @@ namespace Sleigh
                     v.playable = playable;
                     if (v.cost) v.cost.color = playable ? White : Pink;
                 }
-            if (orbNumber) orbNumber.Set(viewEnergy + "/" + battle.MaxEnergy); if (drawNumber) drawNumber.Set(viewDraw.ToString());
-            if (discardNumber) discardNumber.Set(viewDiscard.ToString()); if (consumedNumber) consumedNumber.Set(viewConsumed.ToString());
-            if (powerFill) powerFill.rectTransform.sizeDelta = new Vector2(viewPower * .86f, 3);
+            if ((!countersValid || shownEnergy != viewEnergy || shownMaxEnergy != battle.MaxEnergy) && orbNumber)
+                orbNumber.Set(viewEnergy + "/" + battle.MaxEnergy);
+            if ((!countersValid || shownDraw != viewDraw) && drawNumber) drawNumber.Set(viewDraw.ToString());
+            if ((!countersValid || shownDiscard != viewDiscard) && discardNumber) discardNumber.Set(viewDiscard.ToString());
+            if ((!countersValid || shownConsumed != viewConsumed) && consumedNumber) consumedNumber.Set(viewConsumed.ToString());
+            if ((!countersValid || shownPower != viewPower) && powerFill) powerFill.rectTransform.sizeDelta = new Vector2(viewPower * .86f, 3);
+            shownEnergy = viewEnergy; shownMaxEnergy = battle.MaxEnergy; shownPower = viewPower;
+            shownDraw = viewDraw; shownDiscard = viewDiscard; shownConsumed = viewConsumed;
             UpdateHudNumbers();
+            countersValid = usingVisualNumbers;
         }
         bool HoldingHandCard()
         {
@@ -927,7 +975,7 @@ namespace Sleigh
                 {
                     var frame = pair.Key.Snapshot();
                     displayedUnits[pair.Key] = frame;
-                    if (keep && !SameHud(pair.Value.frame, frame)) BuildUnitHud(pair.Value);
+                    if (keep && (!SameHudDetails(pair.Value.frame, frame) || pair.Value.frame.Hp != frame.Hp)) BuildUnitHud(pair.Value);
                     else pair.Value.frame = frame;
                 }
                 if (!keep) RefreshBattleUI();

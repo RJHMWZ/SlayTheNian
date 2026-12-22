@@ -23,13 +23,23 @@ namespace Sleigh
         string previewPart;
         int previewBaseDamage;
         Unit previousAim;
+        int shownHp, shownMaxHp, shownCookies, shownSpirit;
         void UpdateHudNumbers()
         {
             if (!usingVisualNumbers || run == null) return;
-            if (hudHp) hudHp.Set(Mathf.Max(0, viewHp) + "/" + viewMaxHp);
-            LifeGauge(viewHp, viewMaxHp);
-            if (hudCookies) hudCookies.Set(viewCookies.ToString());
-            if (hudSpirit) { string tier = viewSpirit >= 90 ? "Jolly" : viewSpirit >= 70 ? "Festive" : viewSpirit >= 50 ? "Merry" : viewSpirit >= 25 ? "Fading" : "Grim"; hudSpirit.Set("SPIRIT " + viewSpirit + " " + tier); hudSpirit.color = viewSpirit >= 50 ? Green : Pink; }
+            if (!countersValid || shownHp != viewHp || shownMaxHp != viewMaxHp)
+            {
+                if (hudHp) hudHp.Set(Mathf.Max(0, viewHp) + "/" + viewMaxHp);
+                LifeGauge(viewHp, viewMaxHp);
+            }
+            if ((!countersValid || shownCookies != viewCookies) && hudCookies) hudCookies.Set(viewCookies.ToString());
+            if ((!countersValid || shownSpirit != viewSpirit) && hudSpirit)
+            {
+                string tier = viewSpirit >= 90 ? "Jolly" : viewSpirit >= 70 ? "Festive" : viewSpirit >= 50 ? "Merry" : viewSpirit >= 25 ? "Fading" : "Grim";
+                hudSpirit.Set("SPIRIT " + viewSpirit + " " + tier);
+                hudSpirit.color = viewSpirit >= 50 ? Green : Pink;
+            }
+            shownHp = viewHp; shownMaxHp = viewMaxHp; shownCookies = viewCookies; shownSpirit = viewSpirit;
         }
         void TickPresentation()
         {

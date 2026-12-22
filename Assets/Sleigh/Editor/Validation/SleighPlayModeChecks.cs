@@ -78,12 +78,43 @@ namespace Sleigh.Editor
                 throw new Exception("Button blocked by " + (hits.Count == 0 ? "empty raycast" : hits[0].gameObject.name));
             button.OnPointerClick(data);
         }
+        // Compare visible text to the model only after the cue queue has settled.
+        // Pool reuse must not carry text or health geometry across HUD bindings.
+        static void VerifyBattleCounters(GameRoot root)
+        {
+            var b = root.battle;
+            void Check(PixelLabel label, string expected, string name)
+            {
+                if (!label || !label.isActiveAndEnabled || label.text != Chinese.Text(expected))
+                    throw new Exception("Stale battle counter " + name + " expected " + expected);
+            }
+            void Counter(string name, string expected) =>
+                Check((PixelLabel)typeof(GameRoot).GetField(name, Private).GetValue(root), expected, name);
+            Counter("orbNumber", b.Energy + "/" + b.MaxEnergy);
+            Counter("drawNumber", b.DrawPile.Count.ToString());
+            Counter("discardNumber", b.Discard.Count.ToString());
+            Counter("consumedNumber", b.Consumed.Count.ToString());
+            Counter("hudHp", b.Player.Hp + "/" + b.Player.MaxHp);
+            Counter("hudCookies", root.run.cookies.ToString());
+            var actors = (System.Collections.IDictionary)typeof(GameRoot).GetField("actors", Private).GetValue(root);
+            foreach (var unit in b.Foes().Concat(new[] { b.Player }))
+            {
+                var actor = actors[unit];
+                var type = actor.GetType();
+                Check((PixelLabel)type.GetField("hpLabel").GetValue(actor), unit.Hp + "/" + unit.MaxHp, unit.Id);
+                var bar = (Image)type.GetField("healthFill").GetValue(actor);
+                if (!bar || !bar.isActiveAndEnabled || bar.rectTransform.sizeDelta.x != 56 * unit.Hp / unit.MaxHp)
+                    throw new Exception("Stale health bar for " + unit.Id);
+            }
+        }
+
         // Exercise real hand raycasts at maximum density. Use only the isolated
         // smoke run, and leave two slots for the existing effect fixtures.
         static bool VerifyCardSequence(GameRoot root)
         {
             const string key = "Sleigh.Smoke.HandStep";
             var battle = root.battle;
+            VerifyBattleCounters(root);
             int phase = SessionState.GetInt(key, 0);
             if (phase == 0)
             {
@@ -95,25 +126,50 @@ namespace Sleigh.Editor
                 SessionState.SetInt(key, 1);
                 return false;
             }
-            if (phase == 1)
+            if (phase == 1 || phase == 10)
             {
                 var hand = (RectTransform)typeof(GameRoot).GetField("handRoot", Private).GetValue(root);
                 var buttons = hand.GetComponentsInChildren<Hotspot>();
                 if (buttons.Length != 10) throw new Exception("Ten-card hand expected");
                 var guard = buttons.Single(h => h.transform.parent.name.StartsWith("Gift " + battle.Hand[8].Uid + ":"));
                 var attack = buttons.Single(h => h.transform.parent.name.StartsWith("Gift " + battle.Hand[9].Uid + ":"));
-                Call(root, "TickHand", 1f);
+                if (phase == 1)
+                {
+                    Call(root, "TickHand", 1f);
+                    foreach (var button in buttons)
+                    {
+                        button.enter(); Call(root, "TickHand", 1f); Canvas.ForceUpdateCanvases();
+                        var point = RectTransformUtility.WorldToScreenPoint(null, button.transform.position);
+                        var data = new PointerEventData(EventSystem.current) { position = point };
+                        var hits = new System.Collections.Generic.List<RaycastResult>();
+                        EventSystem.current.RaycastAll(data, hits);
+                        if (hits.Count == 0 || hits[0].gameObject != button.gameObject)
+                            throw new Exception("Hover blocked a slot in the ten-card hand");
+                        button.exit();
+                    }
+                    // The nested hand canvas has its own raycaster. A deck dialog must
+                    // still cover every slot, including at the start of its fade-in.
+                    Call(root, "OpenBag", root.run.bag, "YOUR SACK");
+                    if (hand.GetComponent<GraphicRaycaster>().isActiveAndEnabled)
+                        throw new Exception("Hand is clickable while the dialog fades in");
+                    SessionState.SetInt(key, 10);
+                    return false;
+                }
+                var modal = (RectTransform)typeof(GameRoot).GetField("modal", Private).GetValue(root);
+                if (modal.GetComponent<CanvasGroup>().alpha < 1) return false;
+                Canvas.ForceUpdateCanvases();
                 foreach (var button in buttons)
                 {
-                    button.enter(); Call(root, "TickHand", 1f); Canvas.ForceUpdateCanvases();
-                    var point = RectTransformUtility.WorldToScreenPoint(null, button.transform.position);
-                    var data = new PointerEventData(EventSystem.current) { position = point };
+                    var data = new PointerEventData(EventSystem.current)
+                        { position = RectTransformUtility.WorldToScreenPoint(null, button.transform.position) };
                     var hits = new System.Collections.Generic.List<RaycastResult>();
                     EventSystem.current.RaycastAll(data, hits);
-                    if (hits.Count == 0 || hits[0].gameObject != button.gameObject)
-                        throw new Exception("Hover blocked a slot in the ten-card hand");
-                    button.exit();
+                    if (hits.Count == 0 || !hits[0].gameObject.transform.IsChildOf(modal))
+                        throw new Exception("Deck coverage failure at " + data.position + " hit " + (hits.Count == 0 ? "none" : hits[0].gameObject.name));
                 }
+                Click(Button(root, "BACK"));
+                if (!hand.GetComponent<GraphicRaycaster>().isActiveAndEnabled)
+                    throw new Exception("Hand raycasting did not resume after the dialog closed");
                 var pending = typeof(GameRoot).GetField("queuedGift", Private);
                 var next = battle.Hand[9];
                 Click(guard);
@@ -129,7 +185,7 @@ namespace Sleigh.Editor
             }
             if (battle.Hand.Count != 8 || battle.Played != 2 || battle.Hand.Any(g => g.Id == "sock" && g.FreeThisTurn))
                 throw new Exception("Buffered cards failed to resolve once, in order");
-            Debug.Log("CARD_SEQUENCE_PASS: ten-card fan, RaycastAll, cancellable buffered play and HUD refresh.");
+            Debug.Log("CARD_SEQUENCE_PASS: ten-card fan, modal occlusion, RaycastAll, cancellable buffered play and HUD refresh.");
             return true;
         }
         static void VerifyFestivalBackground(GameRoot root, string asset)
@@ -215,6 +271,7 @@ namespace Sleigh.Editor
                         if ((bool)root.GetType().GetField("busy", Private).GetValue(root)) return;
                         string[] effectCards = { "sock", "mitten", "icicle", "bellslam", "fireplace", "checktwice", "spiked", "baubles", "sledsweep", "f_gingerling" };
                         int effectIndex = SessionState.GetInt("Sleigh.Smoke.EffectCard", 0);
+                        if (effectIndex > 0) VerifyBattleCounters(root);
                         if (effectIndex < effectCards.Length)
                         {
                             var gift = root.battle.AddToHand(effectCards[effectIndex], true);
@@ -230,6 +287,8 @@ namespace Sleigh.Editor
                         Click(Button(root, "END TURN")); Advance(); break;
                     case 7:
                         if (root.battle.Turn < 2 || (bool)root.GetType().GetField("busy", Private).GetValue(root)) return;
+                        VerifyBattleCounters(root);
+                        Debug.Log("BATTLE_COUNTERS_PASS: hand, energy, piles, HP, health bars and cookies after turn change.");
                         root.StartBattle(new[] { "santa" }, "boss"); Advance(); break;
                     case 8:
                         if (root.ScreenName == "Combat" && root.battle.Kind == "boss")

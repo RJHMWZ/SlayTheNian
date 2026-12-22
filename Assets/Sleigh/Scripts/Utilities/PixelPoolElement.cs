@@ -16,10 +16,10 @@ namespace Sleigh
             generation++; inUse = true;
             var rect = (RectTransform)transform;
             rect.localRotation = Quaternion.identity; rect.localScale = Vector3.one;
-            var cg = GetComponent<CanvasGroup>(); if (cg) { cg.alpha = 1; cg.blocksRaycasts = true; cg.interactable = true; }
-            var hot = GetComponent<Hotspot>(); if (hot) hot.ClearBindings();
-            var motion = GetComponent<SleighMotion>(); if (motion) motion.ResetMotion();
-            if (generation == 1) { var bucket = GetComponent<PixelPoolBucket>(); if (bucket) bucket.ReleaseChildren(); }
+            if (TryGetComponent(out CanvasGroup cg)) { cg.alpha = 1; cg.blocksRaycasts = true; cg.interactable = true; }
+            if (TryGetComponent(out Hotspot hot)) hot.ClearBindings();
+            if (TryGetComponent(out SleighMotion motion)) motion.ResetMotion();
+            if (generation == 1 && TryGetComponent(out PixelPoolBucket bucket)) bucket.ReleaseChildren();
             gameObject.SetActive(true);
         }
         public void Release()
@@ -27,8 +27,8 @@ namespace Sleigh
             // Baked objects have generation zero. A returned subtree is already clean.
             if (!inUse && generation != 0 && !gameObject.activeSelf) return;
             generation++; inUse = false;
-            var hot = GetComponent<Hotspot>(); if (hot) hot.ClearBindings();
-            var bucket = GetComponent<PixelPoolBucket>(); if (bucket) bucket.ReleaseChildren();
+            if (TryGetComponent(out Hotspot hot)) hot.ClearBindings();
+            if (TryGetComponent(out PixelPoolBucket bucket)) bucket.ReleaseChildren();
             gameObject.SetActive(false);
         }
     }

@@ -9,7 +9,7 @@ namespace Sleigh
     public static class PixelUI
     {
         public static T Ensure<T>(Component owner) where T : Component
-        { var component = owner.GetComponent<T>(); return component ? component : owner.gameObject.AddComponent<T>(); }
+            => owner.TryGetComponent(out T component) ? component : owner.gameObject.AddComponent<T>();
         public static readonly Color White = Hex(0xfff8ec), Gold = Hex(0xf6c94f), Muted = Hex(0xd0ad96), Pink = Hex(0xffa08f), Ice = Hex(0x7fd3ff), Green = Hex(0x7be08f), Red = Hex(0xe0443e), Panel = Hex(0x311d2e), Outline = Hex(0x211620);
         public static Color Hex(int c, float a = 1) => new Color((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, a);
         public static RectTransform Group(Transform parent, string name, float x = 0, float y = 0, float w = 640, float h = 360)

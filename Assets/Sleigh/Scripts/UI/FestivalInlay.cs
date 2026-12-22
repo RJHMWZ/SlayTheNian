@@ -8,6 +8,9 @@ namespace Sleigh
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed partial class FestivalInlay : MaskableGraphic
     {
+        // Keep frame geometry in the same VertexHelper as the card surface effect.
+        public FestivalInlay() { useLegacyMeshGeneration = false; }
+
         public enum Style { Panel, Key, Gift, Shadow, Focus, Badge, Track, Contact, CardLight, CardBack, Scroll, Ribbon, Canopy, Rule, Toggle, Energy, Pile }
         public Style style;
         public int rank;

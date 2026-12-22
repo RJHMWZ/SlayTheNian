@@ -223,6 +223,7 @@ namespace Sleigh
             bool animate = !modal || modal.name != "Modal:" + title;
             ResetPointerInteraction(); CloseModal(); HideTip();
             modal = Acquire(pop, "Dialog", "Modal:" + title);
+            if (handRaycaster) handRaycaster.enabled = false;
             if (animate && !reduceMotion && !IsBaking && Application.isPlaying) Appear(modal);
             stage.CoverScreen(Rect(modal, 0, 0, 640, 360, Hex(0x1c1221, .97f), true).rectTransform);
             bool shortTitle = PixelLabel.Measure(Chinese.Text(title), titleScale) <= 184;
@@ -233,7 +234,12 @@ namespace Sleigh
             Label(modal, 360 - width / 2, Mathf.Round(20 - 6 * titleScale), width - 80, title, titleScale, Hex(0xffedb7), 1);
             if (tip) tip.SetAsLastSibling(); return modal;
         }
-        void CloseModal() { if (modal) Release(modal); modal = null; modalBack = null; HideTip(); }
+        void CloseModal()
+        {
+            if (modal) Release(modal);
+            modal = null; modalBack = null; HideTip();
+            if (handRaycaster) handRaycaster.enabled = true;
+        }
         void Toast(string text, Color? c = null) { if (!fx || !Application.isPlaying) return; var t = Label(fx, 40, 56, 560, text, .9f, c ?? Gold, 1, true); StartCoroutine(FloatAndDestroy(t.rectTransform, 1.8f, 14)); }
         IEnumerator FloatAndDestroy(RectTransform r, float duration, float rise)
         {
