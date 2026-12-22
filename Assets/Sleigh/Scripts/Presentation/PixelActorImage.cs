@@ -35,7 +35,7 @@ namespace Sleigh
                 cuts.Clear();
                 foreach (var entry in JsonUtility.FromJson<Library>(data.text).rigs) cuts.Add(entry.id, entry);
             }
-            return cuts[id == "tinsel_idle" ? "rudolph_idle" : id];
+            return cuts[id];
         }
         public void Bind(string id, float phase)
         {
@@ -166,6 +166,7 @@ namespace Sleigh
                         float swing = Style == ActorStyle.Blade ? 1 : beast || flying ? .32f : .50f;
                         if (actor == "witch" || actor == "fruitcake" || actor == "toysoldier") swing = .28f;
                         if (actor == "naughtylist") swing = .72f;
+                        if (actor == "rudolph_idle") swing = .2f;
                         joint=new Joint(pivot,shift+new Vector2(sign*pose.reach*Mathf.Min(.62f,swing),-pose.raise*Mathf.Min(.64f,swing)),sign*pose.wrist*swing);
                         break;
                     case Bone.Other:
@@ -178,8 +179,8 @@ namespace Sleigh
                 Piece(vh,joint,b.x,b.y,b.w,b.h,b.u,b.v,b.w,b.h);
                 if (kind==Bone.Face && pose.blink)
                 {
-                    if (actor=="idle") { Lid(vh,head,b,41,42,5,6); Lid(vh,head,b,57,42,5,5); }
-                    if (actor=="rudolph_idle" || actor=="tinsel_idle") { Lid(vh,head,b,51,37,6,6); Lid(vh,head,b,71,36,5,5); }
+                    if (actor=="idle") { Lid(vh,head,b,54,34,8,7); Lid(vh,head,b,67,34,3,6); }
+                    if (actor=="tinsel_idle") { Lid(vh,head,b,47,30,8,7); Lid(vh,head,b,60,31,3,5); }
                 }
             }
         }

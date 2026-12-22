@@ -9,7 +9,7 @@
 | 资源与层 | 网格及锚点 | 使用方式 |
 | --- | --- | --- |
 | 梅庭、雪渡、岁关、灯街、水乡、戏台、围炉 | 每张 640 × 360，左上为原点 | BG 承载图像，月色、灯火和烟花独立。战斗落脚线为第 226 行 |
-| 一二、布布 | 原图 71 × 98 和 90 × 100 | 使用原脚底锚点。战斗按原尺寸的 1.1 倍取整，待机呼吸按整行变化 |
+| 照晚、阿焰、如意 | 每格 96 × 96 | 以脚底为锚点，战斗按原尺寸的 1.1 倍取整。提灯、火铳、狮头独立活动 |
 | 年兽·临岁、年兽·狂祟 | 118 × 96 和 126 × 108，脚底居中 | 分别在 FestivalInkAtlas 的 (1,1) 和 (129,1)，眼部标记见 FestivalInk.json。可独立替换两种形态，攻击、闪白、伤害和投影分层 |
 | 年节补给 | 每格 20 × 23，中心锚点 | 在 (1,129) 起按横跨 24、纵跨 28 排列为五列四行，保留透明间距 |
 | 年礼 | 手牌和红包背面 66 × 88，手牌插画 40 × 40。选牌与详情 140 × 228，主插画 80 × 80 | 朱红攻击、靛蓝防御、青绿技能、琥珀能力、绛红伙伴、紫色诅咒。卡名、费用、数值和插画分层，扫光只经过插画区 |
@@ -81,7 +81,7 @@ Unity 菜单 Sleigh → Verify Migrated Rules 检查导入参数、场景尺寸�
 
 ## 角色动作与部件
 
-原图仍按 ArtIndex 和 FestivalInk 查找。两名主角与 28 个敌方形态拆为 214 个部件，打包在透明的 ActorJoints.png 中。旧存档的廷瑟沿用布布的原图与切分，使用轻型角色的动作节奏。卡面插画仍使用单帧。原始立绘、卡牌标识和战斗数据不依赖动画状态。
+原图仍按 ArtIndex 和 FestivalInk 查找。三位守岁人与 28 个敌方形态共 222 个部件，打包在透明的 ActorJoints.png 中。每位主角有 8 个活动部件。卡面插画仍使用单帧。原始立绘、卡牌标识和战斗数据不依赖动画状态。
 
 | 文件 | 编辑内容 |
 | --- | --- |
@@ -91,10 +91,20 @@ Unity 菜单 Sleigh → Verify Migrated Rules 检查导入参数、场景尺寸�
 | PixelActorImage.cs | 组合各关节姿势，按整数网格生成 UI 网格。待机以每秒 12 次采样，技能由事件进度驱动，低动效使用静止姿势 |
 | GameRoot.ActorMotion.cs | 决定预备、命中停顿、施法蓄能、弹道、收势、落地、死亡、胜利与首领变身的衔接 |
 
-更换立绘时先更新原图和原始帧尺寸，再修改 Roster 的切分点。用下列命令从项目根目录重建部件。只会覆盖 ActorJoints.png 和 ActorJoints.json。
+Guardians.png 是为本作生成的透明原画，三格从左到右依次为提灯人照晚、爆竹匠阿焰、醒狮如意。导入器将每格按项目色板采样为 96 × 96，再由 Roster 按像素坐标划分关节。每格尺寸、脚底锚点和横向偏移见 ArtIndex.json。生成时保持下表中的旧存档标识不变。
+
+| 存档角色 | 图集格 | 新身份 | 初始遗物 | 主动能力 |
+| --- | --- | --- | --- | --- |
+| mrs | 0 | 照晚 | 团圆食盒 | 迎春送福 |
+| tinsel | 1 | 阿焰 | 百工腰带 | 巧手改装 |
+| rudolph | 2 | 如意 | 迎春爆竹 | 生肖拜年 |
+
+旧双角色版见提交 `ee5f723`，原角色贴图保留。可在 Windows PowerShell 中从项目根目录重建 Guardians.png、ActorJoints.png 和 ActorJoints.json。
 
 ```powershell
 [Environment]::CurrentDirectory = (Get-Location).Path
+Add-Type -Path .\Tools\FestivalPixels.cs -ReferencedAssemblies System.Drawing,System.Core
+[FestivalPixels]::BakeGuardians()
 Add-Type -Path .\Tools\FestivalRig.cs -ReferencedAssemblies System.Drawing,System.Web.Extensions,System.Core
 [FestivalRig]::Bake()
 ```

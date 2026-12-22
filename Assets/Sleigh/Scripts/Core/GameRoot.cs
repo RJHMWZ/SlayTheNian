@@ -30,7 +30,7 @@ namespace Sleigh
         bool busy, reduceMotion, fastEnemy, confirmEnd;
         float uiScale = 1;
         int characterIndex, advent, newRunSlot = -1;
-        readonly string[] characters = { "mrs", "rudolph" };
+        readonly string[] characters = { "mrs", "tinsel", "rudolph" };
         readonly Dictionary<Unit, ActorVisual> actors = new Dictionary<Unit, ActorVisual>();
         Action modalBack;
         Action skipPoem;
@@ -338,34 +338,65 @@ namespace Sleigh
         }
         void ShowCharacters()
         {
-            NewScreen("CharacterSelect", "menu"); Scenery("FestivalStage", Color.white);
-            string id = characters[characterIndex];
-            Label(ui, 40, 16, 560, "WHO WILL SAVE CHRISTMAS?", 1.5f, Gold, 1);
-            var panel = PanelBox(ui, 356, 77, 201, 185, Gold); Appear(panel);
-            Label(panel, 12, 14, 177, DB.CharacterName(id), 1.6f, Gold, 1);
-            string[] blurbs = { "Runs the North Pole while Santa\ntakes all the credit.", "The reindeer with the brightest\nnose and the biggest heart." };
-            Label(panel, 12, 43, 177, blurbs[characterIndex], .86f, White, 1, true).lineGap = 3;
-            string relic = id == "mrs" ? "cookietin" : id == "tinsel" ? "toolbelt" : "rednose";
-            Sprite(panel, "Icon", "relic_" + relic, 29, 86);
-            Label(panel, 44, 81, 145, DB.CharacterHP(id) + " HP / " + DB.Relics[relic].name, .8f, Gold, 1);
-            Rect(panel, 18, 103, 165, 1, Hex(0x945245));
-            Label(panel, 12, 112, 177, DB.PowerName(id), 1, Gold, 1);
-            Label(panel, 16, 133, 169, DB.PowerDesc(id), .8f, White, 1, true).lineGap = 3;
+            NewScreen("CharacterSelect", "menu");
+            Scenery("FestivalStage", Color.white);
+            Label(ui, 120, 17, 400, "谁来守岁？", 1.82f, Hex(0xffe8aa), 1);
+            FestivalInlay.Draw(ui, FestivalInlay.Style.Rule, 218, 48, 204, 5, Gold);
             for (int i = 0; i < characters.Length; i++)
             {
-                int idx = i; float x = 153 + i * 136;
-                FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, x - 56, 248, 112, 16, Hex(i == characterIndex ? 0xfb974b : 0x452334, .48f));
-                var a = Sprite(world, "Claus", DB.CharacterArt(characters[i]), x, 255, i == characterIndex ? 1.58f : 1.26f);
-                if (a) { if (stage.actorFlashMaterials?.Length > 0) a.material = stage.actorFlashMaterials[0]; a.color = i == characterIndex ? Color.white : Hex(0xa18486); }
-                Label(ui, x - 55, 265, 110, DB.CharacterName(characters[i]), 1, i == characterIndex ? Gold : Muted, 1);
-                Hot(ui, x - 63, 91, 126, 191, () => { sound.Play("pick"); characterIndex = idx; ShowCharacters(); });
+                int slot = i;
+                string hero = characters[i];
+                bool selected = i == characterIndex;
+                float x = 106 + i * 123, floor = selected ? 236 : 227;
+                var shade = selected ? White : Hex(0xd4bfd2);
+                if (selected) FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, x - 65, floor - 13, 130, 27, Hex(0xffb94e, .34f));
+                FestivalInlay.Draw(world, FestivalInlay.Style.Contact, x, floor, selected ? 112 : 84, 12, Hex(0x2a0e20, .46f));
+                var portrait = Sprite(world, "Claus", DB.CharacterArt(hero), x, floor, selected ? 1.48f : 1.12f);
+                if (stage.actorFlashMaterials?.Length > 0) portrait.material = stage.actorFlashMaterials[0];
+                portrait.color = shade;
+                if (selected)
+                    FestivalInlay.Draw(ui, FestivalInlay.Style.Ribbon, x - 56, 245, 112, 26, Hex(0xb72533));
+                else
+                    FestivalInlay.Draw(ui, FestivalInlay.Style.Badge, x - 34, 247, 68, 20, Hex(0x271322, .92f));
+                var name = Label(ui, x - 45, selected ? 248 : 250, 90, DB.CharacterName(hero), selected ? 1.22f : 1, selected ? Gold : White, 1);
+                var hit = Hot(ui, x - 61, 85, 122, 187, () =>
+                {
+                    if (slot == characterIndex) return;
+                    sound.Play("pick"); characterIndex = slot; ShowCharacters();
+                });
+                hit.name = "Guardian " + hero;
+                if (!selected)
+                {
+                    hit.enter = () => { portrait.color = Color.white; name.color = Gold; sound.Play("hover"); };
+                    hit.exit = () => { if (portrait) portrait.color = shade; if (name) name.color = White; };
+                }
             }
+            string id = characters[characterIndex];
+            bool lamp = id == "mrs", maker = id == "tinsel";
+            string relic = lamp ? "cookietin" : maker ? "toolbelt" : "rednose";
+            string trade = lamp ? "提灯人" : maker ? "爆竹匠" : "迎春醒狮";
+            string line = lamp ? "灯火照着归家路，\n一盒年糕暖人心。" : maker ? "竹筒藏巧思，\n一点星火破千祟。" : "锣鼓一响，瑞狮献福，\n十二生肖来相助。";
+            var panel = PanelBox(ui, 434, 74, 177, 198, Gold);
+            Label(panel, 10, 13, 157, trade + " · " + DB.CharacterName(id), 1.2f, Gold, 1);
+            Label(panel, 10, 38, 157, line, 1, White, 1, true).lineGap = 3;
+            Sprite(panel, "Icon", "heart", 24, 86);
+            Label(panel, 35, 80, 32, DB.CharacterHP(id).ToString(), 1, Hex(0xffb6a1));
+            Sprite(panel, "Icon", "relic_" + relic, 77, 86, 1, true, 16, 16);
+            Label(panel, 90, 80, 78, DB.Relics[relic].name, 1, White);
+            BindTip(Hot(panel, 67, 73, 100, 24, null), DB.Relics[relic].name, DB.Relics[relic].desc);
+            FestivalInlay.Draw(panel, FestivalInlay.Style.Rule, 13, 102, 151, 5, Hex(0xa5644a));
+            Label(panel, 12, 115, 153, DB.PowerName(id), 1.12f, Gold, 1);
+            string tip = lamp ? "探明喜好，降低一格祟气\n并施加随机减益。\n打出技能或降祟可充能。"
+                : maker ? "为手中一份年礼装配件。\n福袋里的改装永久保留。\n打出年礼可充能。"
+                : "召请生肖守护者助阵。\n每场战斗按随机顺序出场。\n受伤或格挡可充能。";
+            Label(panel, 11, 138, 155, tip, 1, White, 1, true).lineGap = 3;
+            BindTip(Hot(panel, 8, 111, 161, 79, null), DB.PowerName(id), DB.PowerDesc(id));
             int unlocked = PlayerPrefs.GetInt("Sleigh.Advent", 0); advent = Mathf.Clamp(advent, 0, unlocked);
-            Button(ui, 228, 295, 22, 19, "-", () => { advent = Mathf.Max(0, advent - 1); ShowCharacters(); }, null, advent > 0);
-            Label(ui, 255, 298, 130, advent == 0 ? "ADVENT OFF" : "ADVENT " + advent, .8f, Gold, 1);
-            Button(ui, 390, 295, 22, 19, "+", () => { advent = Mathf.Min(unlocked, advent + 1); ShowCharacters(); }, null, advent < unlocked);
-            if (advent > 0) BindTip(Hot(ui, 250, 294, 140, 22, () => ShowItem("ADVENT " + advent, string.Join("\n", DB.Advent.Take(advent)), "calendar")), "Advent " + advent, string.Join("\n", DB.Advent.Take(advent)));
-            Button(ui, 160, 327, 150, 24, "< BACK", () => Navigate(ShowTitle)); Button(ui, 330, 327, 150, 24, "BEGIN >", () => Navigate(BeginRun), Hex(0x1c5a3a));
+            Button(ui, 228, 286, 22, 21, "-", () => { advent = Mathf.Max(0, advent - 1); ShowCharacters(); }, null, advent > 0);
+            Label(ui, 255, 290, 130, advent == 0 ? "ADVENT OFF" : "ADVENT " + advent, .8f, Gold, 1);
+            Button(ui, 390, 286, 22, 21, "+", () => { advent = Mathf.Min(unlocked, advent + 1); ShowCharacters(); }, null, advent < unlocked);
+            if (advent > 0) BindTip(Hot(ui, 250, 286, 140, 22, () => ShowItem("ADVENT " + advent, string.Join("\n", DB.Advent.Take(advent)), "calendar")), "Advent " + advent, string.Join("\n", DB.Advent.Take(advent)));
+            Button(ui, 192, 318, 108, 27, "< BACK", () => Navigate(ShowTitle)); Button(ui, 314, 318, 134, 27, "BEGIN >", () => Navigate(BeginRun), Hex(0x1c5a3a));
         }
         void BeginRun()
         {

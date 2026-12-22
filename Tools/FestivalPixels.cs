@@ -57,6 +57,31 @@ public static class FestivalPixels
         }
     }
 
+    // One 96-pixel square per playable rig. Retain the original RGBA sheet in ArtSource.
+    public static void BakeGuardians()
+    {
+        const int cell=96;
+        var palette=inks.Concat(new[]{"190f21","251f32","383148","18303e","bb7047","f9bb80","ffe7b5","931321","ea3323","faa51f"}.Select(Parse)).ToArray();
+        using(var source=new Bitmap(Source+"Guardians.png"))
+        using(var sheet=new Bitmap(3*cell,cell,PixelFormat.Format32bppArgb))
+        {
+            if(source.Width!=source.Height*3)throw new InvalidDataException("Expected three square portraits");
+            double step=(double)source.Height/cell;
+            for(int y=0;y<cell;y++)for(int x=0;x<3*cell;x++)
+            {
+                // A majority alpha test removes translucent edge pixels on transparent cutouts.
+                int r=0,g=0,b=0,n=0;
+                for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+                    Color p=source.GetPixel((int)((x+.5+i*.23)*step),(int)((y+.5+j*.23)*step));
+                    if(p.A<128)continue;
+                    r+=p.R; g+=p.G; b+=p.B; n++;
+                }
+                if(n>=5)sheet.SetPixel(x,y,Nearest(Color.FromArgb(r/n,g/n,b/n),palette));
+            }
+            sheet.Save(Root+"Characters/Guardians.png",ImageFormat.Png);
+        }
+    }
+
     // Median cut on the sampled scene, reserving colour resolution for small highlights.
     static void Scene(string input, string output)
     {

@@ -98,7 +98,7 @@ namespace Sleigh
             }
             return s;
         }
-        public static string CharacterName(string id) => id == "tinsel" ? "廷瑟" : id == "rudolph" ? "布布" : "一二";
+        public static string CharacterName(string id) => id == "tinsel" ? "阿焰" : id == "rudolph" ? "如意" : "照晚";
         public static string CharacterArt(string id) => id == "mrs" ? "idle" : id + "_idle";
         public static int CharacterHP(string id) => id == "tinsel" ? 64 : id == "rudolph" ? 84 : 75;
         public static string PowerName(string id) => id == "tinsel" ? "TINKER" : id == "rudolph" ? "REINDEER!" : "KIND WORD";

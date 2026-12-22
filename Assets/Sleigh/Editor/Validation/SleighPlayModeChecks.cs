@@ -37,6 +37,7 @@ namespace Sleigh.Editor
             SessionState.SetBool(Active, true); SessionState.SetBool("Sleigh.Smoke.Reloaded", false); SessionState.SetInt(Step, 0);
             SessionState.SetFloat(Stamp, (float)EditorApplication.timeSinceStartup);
             SessionState.SetInt("Sleigh.Smoke.HandStep", 0);
+            SessionState.SetInt("Sleigh.Smoke.Roster", 0);
             SessionState.SetInt("Sleigh.Smoke.EffectCard", 0); SessionState.SetBool("Sleigh.Smoke.SawBattleEffect", false);
             SessionState.SetBool("Sleigh.Smoke.SawCardDissolve", false);
             SessionState.SetInt("Sleigh.Smoke.IrisOpenSamples", 0);
@@ -250,6 +251,23 @@ namespace Sleigh.Editor
                         if (SessionState.GetInt("Sleigh.Smoke.IrisOpenSamples", 0) < 4 ||
                             !SessionState.GetBool("Sleigh.Smoke.IrisOpenedFromCentre", false))
                             throw new Exception("Iris opening skipped the small central circle or intermediate frames.");
+                        int pick = SessionState.GetInt("Sleigh.Smoke.Roster", 0);
+                        string[] order = { "tinsel", "rudolph", "mrs" };
+                        if (pick < order.Length)
+                        {
+                            string id = order[pick];
+                            var choices = root.Stage.canvas.GetComponentsInChildren<Hotspot>()
+                                .Where(h => h.name.StartsWith("Guardian ", StringComparison.Ordinal)).ToArray();
+                            if (choices.Length != 3) throw new Exception("Expected three selectable guardians");
+                            Click(choices.Single(h => h.name == "Guardian " + id));
+                            var names = (string[])typeof(GameRoot).GetField("characters", Private).GetValue(root);
+                            int selected = (int)typeof(GameRoot).GetField("characterIndex", Private).GetValue(root);
+                            if (names[selected] != id) throw new Exception("Wrong guardian selected for " + id);
+                            SessionState.SetInt("Sleigh.Smoke.Roster", pick + 1);
+                            SessionState.SetFloat(Stamp, (float)EditorApplication.timeSinceStartup);
+                            return;
+                        }
+                        Debug.Log("GUARDIANS_PASS: three independent character hits and return to the lamp keeper.");
                         Click(Button(root, "BEGIN >")); Advance(); break;
                     case 2:
                         Click(Button(root, "保存并开始")); Advance(); break;

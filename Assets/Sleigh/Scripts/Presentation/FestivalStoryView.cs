@@ -64,8 +64,8 @@ namespace Sleigh
     {
         public static string[][] FestivalOpening(string character)
         {
-            string arrival = character == "mrs" ? "一二带上点心，循着花灯赶来，"
-                : character == "tinsel" ? "廷瑟背起工具，循着锣鼓声赶来，" : "布布带着伙伴，循着灯火赶来，";
+            string arrival = character == "mrs" ? "照晚提起花灯，带上团圆食盒，"
+                : character == "tinsel" ? "阿焰背起爆竹，带上满袋机巧，" : "如意摇响铜铃，踏着鼓点赶来，";
             return new[] {
                 new[] { "腊月的岁安镇，家家贴春联，户户挂红灯。", "年货摊前笑声不断，灶上的年糕正冒着热气。", "十二生肖忙着送福，孩子们提着花灯等团圆。", "这是一年里，大家最舍不得熄灯的夜晚。" },
                 new[] { "可山口传来年兽的低吼，祟气正逼近村庄。", "守护归乡路的生肖灵身，被祟气扰乱了心神。", "一封求援信越过屋檐，送到熟悉的朋友手中。", arrival + "要把这份热闹守到新年。" },

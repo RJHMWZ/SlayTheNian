@@ -20,13 +20,13 @@ namespace Sleigh
         {
             switch (id)
             {
-                case "idle": case "gingerling": case "penguin": case "rat": case "rogueelf":
+                case "gingerling": case "penguin": case "rat": case "rogueelf":
                 case "krampimp": case "grumpkin": case "tinsel_idle": return ActorStyle.Quick;
                 case "general": case "nutgrunt": case "coalbaron": return ActorStyle.Blade;
                 case "coalgolem": case "yeti": case "jack": case "fruitcake": case "creeper": return ActorStyle.Heavy;
-                case "snowman": case "ornament": case "lights": case "witch": case "jackfrost": case "slime": return ActorStyle.Caster;
+                case "idle": case "snowman": case "ornament": case "lights": case "witch": case "jackfrost": case "slime": return ActorStyle.Caster;
                 case "bat": case "angel": return ActorStyle.Wing;
-                case "alpha": case "santa": case "krampus": case "viper": return ActorStyle.Beast;
+                case "rudolph_idle": case "alpha": case "santa": case "krampus": case "viper": return ActorStyle.Beast;
                 case "naughtylist": return ActorStyle.Scroll;
                 default: return ActorStyle.Fighter;
             }
@@ -72,7 +72,9 @@ namespace Sleigh
                     if (s == ActorStyle.Scroll) { k.flick = 8 * delayed; k.wrist = 12 * wave; k.guard = 12 * delayed; }
                     if (id == "lights" || id == "ornament") { k.raise = 2 * delayed; k.guard = 11 * accent; }
                     if (id == "jack") { k.lift = 0; k.nod = 4 + 5 * wave; k.jaw = 2 + 2 * accent; }
-                    if (id == "rudolph_idle") { k.raise = 1 + wave; k.wrist = 6 * wave; k.flick = 8 * delayed; }
+                    if (id == "idle") { k.wrist = 8 * delayed; k.flick = 6 * wave; k.guard = 4 * delayed; }
+                    if (id == "tinsel_idle") { k.raise = -2 * wave; k.wrist = 3 * delayed; k.flick = 8 * accent; }
+                    if (id == "rudolph_idle") { k.nod = 3 * delayed; k.jaw = 4 * Mathf.Max(0, wave); k.flick = 10 * accent; }
                     if (id == "viper") { k.chest = 3 * wave; k.nod = 4 * delayed; }
                     break;
                 case ActorState.Prepare:
@@ -93,6 +95,20 @@ namespace Sleigh
                     k.guard = Mathf.Lerp(13, -17, ease); k.jaw = (slam ? 6 : 4) * ease;
                     k.step = 3 * (1 - p) + 3 * pulse; k.foot = ease * 4; k.wing = 25 - ease * 48;
                     k.flick = Mathf.Lerp(-12, 14, p); k.bow = slam ? 4 * ease : 0;
+                    if (id == "tinsel_idle")
+                    {
+                        // Level the tube, then kick the muzzle up against the shoulder.
+                        float recoil = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.7f, 1, p));
+                        k.wrist -= 19 * recoil; k.reach -= 5 * recoil; k.flick += 10 * recoil;
+                    }
+                    else if (id == "rudolph_idle")
+                    {
+                        k.nod += 7 * pulse; k.jaw += 5 * pulse; k.step += 4 * pulse;
+                    }
+                    else if (id == "idle")
+                    {
+                        k.raise += 3 * pulse; k.wrist *= .62f; k.guard -= 8 * pulse;
+                    }
                     break;
                 case ActorState.Cast:
                     float gather = Mathf.Min(1,p * 1.55f);
@@ -102,6 +118,8 @@ namespace Sleigh
                     k.raise = 6 * gather - 4 * release; k.reach = 5 * release;
                     k.wrist = -24 * gather + 45 * release; k.guard = 25 * pulse;
                     k.flick = 12 * pulse; k.wing = 28 * pulse; k.jaw = 4 * release;
+                    if (id == "idle") { k.raise += 5 * gather; k.wrist *= .38f; }
+                    if (id == "rudolph_idle") { k.jaw += 5 * pulse; k.nod -= 6 * pulse; }
                     break;
                 case ActorState.Defend:
                 case ActorState.Block:

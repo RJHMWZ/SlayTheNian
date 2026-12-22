@@ -30,7 +30,7 @@ namespace Sleigh.Editor
                 Require(DB.All.encounters.Any(p => p.groups.Any(g => g.ids.Contains(id))), "reachable guardian " + id);
                 Require(DB.Enemies[id].pips > 0 && !DB.Enemies[id].noCharm, "recruitable guardian " + id);
             }
-            Require(DB.CharacterName("mrs") == "一二" && DB.CharacterName("rudolph") == "布布", "playable character names");
+            Require(DB.CharacterName("mrs") == "照晚" && DB.CharacterName("tinsel") == "阿焰" && DB.CharacterName("rudolph") == "如意", "playable character names");
             Require(Chinese.Text(DB.PowerName("mrs")) == "迎春送福" && Chinese.Text(DB.PowerName("rudolph")) == "生肖拜年", "festival character abilities");
             Require(DB.Relics["cookietin"].name == "团圆食盒" && DB.Relics["rednose"].name == "迎春爆竹", "festival starter relics");
             Require(DB.ZodiacAid.SequenceEqual(guardians) && DB.ZodiacAidDesc.Length == guardians.Length, "all twelve zodiac helpers have descriptions");
@@ -104,6 +104,18 @@ namespace Sleigh.Editor
                     Require(r.bag.Count == 10 && r.bag.Count(x => x.Id == "sock") == 5 && r.bag.Count(x => x.Id == "mitten") == 4, "starter deck");
                     Require(r.bag.Count(x => x.ToyPart == "ribbon") == 1, "starter ribbon"); Require(r.spirit == 50 && r.cookies == 99 && r.map.Length == 24, "initial resources");
                     var b = new Battle(r, new[] { "gingerling" }, "normal"); Require(b.Power == 40 && b.Energy == 3 && b.Hand.Count == 5, "battle setup");
+                    string art = DB.CharacterArt(character);
+                    var frame = DB.Frame("Claus", art);
+                    Require(PixelActorImage.FindRig(art).id == art, "distinct hero rig " + character);
+                    Require(frame.x == (character == "mrs" ? 0 : character == "tinsel" ? 96 : 192) &&
+                        frame.sourceWidth == 96 && frame.sourceHeight == 96, "hero atlas slot " + character);
+                    Require(r.Has(character == "mrs" ? "cookietin" : character == "tinsel" ? "toolbelt" : "rednose"), "starter relic " + character);
+                    b.Power = 100;
+                    var chosen = b.Hand[0];
+                    Require(b.UsePower(b.Units[0], "spring", chosen) && b.Power == 0, "hero ability " + character);
+                    if (character == "tinsel")
+                        Require(r.bag.Single(g => g.Uid == chosen.Uid).ToyPart == "spring", "workshop persists in deck");
+                    if (character == "rudolph") Require(b.AidIndex == 1, "lion calls one guardian");
                 }
                 foreach (var def in DB.All.gifts.Where(x => x.type != "curse"))
                 foreach (bool up in new[] { false, true })
