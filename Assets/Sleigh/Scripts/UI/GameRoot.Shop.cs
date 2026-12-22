@@ -26,8 +26,21 @@ namespace Sleigh
                 var parts = DB.Parts.Keys.ToList(); run.Shuffle(parts); foreach (var id in parts.Take(2)) shopItems.Add(new ShopItem { type = "part", id = id, price = price(new[] { 0, 45, 65, 90 }[DB.Parts[id].rarity]) });
                 rewrapPrice = Battle.Round(75 * discount); donatePrice = Battle.Round(40 * discount);
             }
-            NewScreen("Shop"); SpringFestivalBackdrop.Build(bg, SpringFestivalBackdrop.Setting.Market); Hud();
-            Label(ui, 12, 108, 158, "Welcome to the\nElf Shop!\n\nEverything here\nis hand-made.", .85f, White, 1);
+            NewScreen("Shop"); Scenery("FestivalLanternStreet", Hex(0x94727d)); Hud();
+            PanelBox(ui, 170, 54, 468, 271, Hex(0xbc8050));
+            Rect(ui, 181, 177, 445, 1, Hex(0x885145));
+            Rect(ui, 181, 255, 445, 1, Hex(0x885145));
+            FestivalInlay.Draw(ui, FestivalInlay.Style.Badge, 31, 68, 113, 25, Hex(0x29182a, .96f));
+            Label(ui, 32, 73, 111, "年货铺", 1.15f, Gold, 1);
+            FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, 49, 309, 96, 12, Hex(0x1e1221, .6f));
+            var vendor = Sprite(world, "Enemy", "witch", 98, 315, 1);
+            SleighMotion.Add(vendor.rectTransform, SleighMotion.Style.Pulse, .016f, 2.3f);
+            var welcome = PanelBox(ui, 23, 137, 130, 54, Hex(0xd99857));
+            Label(welcome, 10, 12, 110, "欢迎光临年货铺！\n年礼都是手工制作。", .94f, White, 1, true);
+            Label(ui, 184, 183, 100, "遗物", .92f, Gold);
+            Label(ui, 367, 183, 100, "年节补给", .92f, Gold);
+            Label(ui, 184, 258, 96, "年礼配件", .92f, Gold);
+            Label(ui, 344, 276, 268, "升级年礼，或捐赠压岁钱获得6点年味。", .85f, Muted, 0, true);
             int gi = 0, ri = 0, pi = 0, ti = 0;
             foreach (var item in shopItems)
             {
@@ -36,15 +49,16 @@ namespace Sleigh
                 else
                 {
                     x = item.type == "relic" ? 194 + ri++ * 54 : item.type == "potion" ? 374 + pi++ * 44 : 194 + ti++ * 54;
-                    y = item.type == "part" ? 278 : 201;
+                    y = item.type == "part" ? 270 : 198;
                     var d = item.type == "relic" ? DB.Relics[item.id] : item.type == "potion" ? DB.Potions[item.id] : DB.Parts[item.id];
-                    title = d.name; desc = d.desc; root = Group(ui, "Shop:" + title, x, y, 34, 34); Sprite(root, "Icon", item.type + "_" + item.id, 17, 15);
+                    title = d.name; desc = d.desc; root = Group(ui, "Shop:" + title, x, y, 34, 34); Sprite(root, "Icon", item.type + "_" + item.id, 17, 15, 1.25f);
                 }
                 if (item.sold) { root.gameObject.SetActive(false); Label(ui, x, y + (item.type == "gift" ? 40 : 10), 66, "SOLD", .7f, Muted, 1); continue; }
                 if (item.type != "gift") SleighMotion.Add(root, SleighMotion.Style.Float, 1.5f, 2.5f, x);
                 float width = item.type == "gift" ? 66 : 34, height = item.type == "gift" ? 88 : 34;
                 var h = Hot(root, 0, 0, width, height + 20, () => Buy(item)); BindTip(h, title, desc + "\n\n" + item.price + " Cookies");
-                Sprite(root, "Icon", "coin", width / 2 - 14, height + 10); Label(root, width / 2 - 5, height + 4, 40, item.price.ToString(), .8f, run.cookies >= item.price ? Gold : Red);
+                float priceY = height + (item.type == "part" ? 6 : 10);
+                Sprite(root, "Icon", "coin", width / 2 - 14, priceY, .8f); Label(root, width / 2 - 5, priceY - 6, 40, item.price.ToString(), .8f, run.cookies >= item.price ? Gold : Pink);
             }
             Button(ui, 520, 200, 112, 22, "REWRAP " + rewrapPrice, () => OpenGiftPicker("REWRAP A GIFT", run.bag.Where(x => x.CanUpgrade).ToList(), g => { if (run.Spend(rewrapPrice)) { g.Upgrade = true; shopRewrapped = true; ShowShop(false); } }), Hex(0x1c5a3a), !shopRewrapped && run.cookies >= rewrapPrice && run.bag.Any(x => x.CanUpgrade));
             Button(ui, 520, 231, 112, 22, "DONATE " + donatePrice, () => { if (run.Spend(donatePrice)) { run.AddSpirit(6); donatePrice += 20; ShowShop(false); } }, Hex(0xa8741f), run.cookies >= donatePrice);
@@ -57,7 +71,7 @@ namespace Sleigh
             if (item.type == "part") { if (!run.bag.Any(x => x.CanPart)) { Toast("None of your gifts has room for it!", Red); return; } InstallPart(item.id, () => { run.Spend(item.price); item.sold = true; ShowShop(false); }); return; }
             if (!run.Spend(item.price)) return;
             if (item.type == "gift") run.AddGift(item.id); if (item.type == "relic") run.AddRelic(item.id); if (item.type == "potion") run.AddPotion(item.id);
-            item.sold = true; sound.Play("cookies"); ShowShop(false);
+            item.sold = true; sound.Play("cookies"); ShowShop(false); Burst(116, 27, Gold, 12); Pulse(hudCookies.rectTransform);
         }
     }
 }

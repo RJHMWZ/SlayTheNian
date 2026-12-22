@@ -19,6 +19,8 @@ namespace Sleigh
         [NonSerialized]
         public Battle battle;
         public bool ReduceMotion => reduceMotion;
+        public float ShakeScale { get; private set; } = 1;
+        public float FlashScale { get; private set; } = 1;
         public bool IsBaking { get; private set; }
         public SleighStage Stage => stage;
         public string ScreenName { get; private set; }
@@ -38,11 +40,12 @@ namespace Sleigh
         {
             if (Instance && Instance != this) { Destroy(gameObject); return; } Instance = this;
             DB.Load(); Application.targetFrameRate = 60; Application.runInBackground = true; Screen.orientation = ScreenOrientation.LandscapeLeft;
-            if (!Application.isEditor && (Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.LinuxPlayer))
-                Screen.SetResolution(1920, 1080, Screen.fullScreenMode);
+            // Respect desktop window size, display mode and launch arguments. FitViewport handles scaling.
             if (!stage || !stage.canvas)
             { Debug.LogError("This scene has no baked stage. Run Sleigh/Bake Scene and Presentation.", this); enabled = false; return; }
             BindStage(stage, false);
+            ShakeScale = Mathf.Clamp01(PlayerPrefs.GetFloat("Sleigh.ShakeScale", 1));
+            FlashScale = Mathf.Clamp01(PlayerPrefs.GetFloat("Sleigh.FlashScale", 1));
             reduceMotion = PlayerPrefs.GetInt("Sleigh.ReduceMotion", 0) != 0; fastEnemy = PlayerPrefs.GetInt("Sleigh.FastEnemy", 0) != 0; confirmEnd = PlayerPrefs.GetInt("Sleigh.ConfirmEnd", 0) != 0;
 #if UNITY_EDITOR
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= PrepareForEditorReload;
@@ -71,7 +74,16 @@ namespace Sleigh
         {
             stage = value; IsBaking = baking; canvas = value.canvas; area = value.viewport; sound = value.audioPlayer;
             fx = value.effectPool; pop = value.popupPool; uiScale = -1;
-            if (Application.isPlaying && !baking) uiScale = stage.FitViewport(new Vector2(Screen.width, Screen.height), Screen.safeArea);
+            if (Application.isPlaying && !baking)
+            {
+                uiScale = stage.FitViewport(new Vector2(Screen.width, Screen.height), Screen.safeArea);
+                var bead = DB.Sprite("Icon", "path_dot");
+                for (int i = 0; i + 1 < stage.arrowDots.Length; i++)
+                {
+                    stage.arrowDots[i].sprite = bead;
+                    stage.arrowDots[i].rectTransform.sizeDelta = new Vector2(5, 5);
+                }
+            }
             if (value.snowRoot) value.snowRoot.gameObject.SetActive(false);
         }
         void Update()
@@ -83,18 +95,24 @@ namespace Sleigh
             if (tip && tip.gameObject.activeSelf)
             {
                 Vector2 p = LocalPointer(Input.mousePosition); float height = tip.sizeDelta.y;
-                tip.anchoredPosition = new Vector2(Mathf.Clamp(p.x + 14, 4, 636 - tip.sizeDelta.x), -Mathf.Clamp(p.y - height - 8, 45, Mathf.Max(45, 354 - height))); tip.SetAsLastSibling();
+                bool handTip = ScreenName == "Combat" && hoveredCard != int.MinValue && !modal;
+                float x = p.x + 18 + tip.sizeDelta.x > 636 ? p.x - tip.sizeDelta.x - 18 : p.x + 18;
+                if (handTip) x = 64;
+                float y = handTip ? 43 : p.y - height - 8;
+                tip.anchoredPosition = new Vector2(Mathf.Clamp(x, 4, 636 - tip.sizeDelta.x), -Mathf.Clamp(y, 30, Mathf.Max(30, 354 - height)));
             }
             if (busy || stage.IsTransitioning) return;
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1))
             { if (modal) { modalBack?.Invoke(); } else if (skipPoem != null) skipPoem(); else if (ScreenName == "Combat" && (selectedGift != null || powerAim || potionAim >= 0)) CancelAim(); else ShowSettings(); return; }
             if (modal) return;
-            if (Input.GetKeyDown(KeyCode.Tab) && run != null) OpenBag(run.bag, "YOUR SACK");
+            if (dragGhost) return;
+            if (Input.GetKeyDown(KeyCode.Tab) && run != null) { OpenBag(run.bag, "YOUR SACK"); return; }
             if (ScreenName == "Combat")
             {
-                if (Input.GetKeyDown(KeyCode.E)) RequestEndTurn();
-                if (Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Q)) PressPower();
-                for (int i = 0; i < Mathf.Min(9, battle.Hand.Count); i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i)) SelectGift(battle.Hand[i]);
+                if (Input.GetKeyDown(KeyCode.E)) { RequestEndTurn(); return; }
+                if (Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Q)) { PressPower(); return; }
+                for (int i = 0; i < Mathf.Min(9, battle.Hand.Count); i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i)) { SelectGift(battle.Hand[i]); return; }
+                if (battle.Hand.Count == 10 && Input.GetKeyDown(KeyCode.Alpha0)) SelectGift(battle.Hand[9]);
             }
             else if (ScreenName == "Title" && Input.GetKeyDown(KeyCode.Return)) Navigate(ShowCharacters);
             else if (ScreenName == "CharacterSelect")
@@ -130,19 +148,23 @@ namespace Sleigh
             actors.Clear(); handViews.Clear(); handOrder.Clear(); displayedUnits.Clear(); assistingGuest = null; usingVisualNumbers = false; ambientTimer = .2f; ambientFireTimer = .25f; floatingRelic = null; tip = null; sound.Duck(1); sound.Music(music); stage.Transition();
             if (!preserveLayout) Rect(bg, 0, 0, 640, 360, Hex(0x060914));
         }
-        void TiledBackground(bool intro = false)
+        void Scenery(string asset, Color ink)
         {
-            if (ScreenName == "Combat" || ScreenName == "Map")
+            var sprite = Resources.Load<Sprite>("Sleigh/Art/Backgrounds/" + asset);
+            if (!sprite) throw new InvalidOperationException("Missing festival background: " + asset);
+            var backdrop = Ensure<Image>(Acquire(bg, "FestivalScenery", asset, 0, 0, 640, 360));
+            backdrop.sprite = sprite; backdrop.type = Image.Type.Simple;
+            backdrop.color = ink; backdrop.raycastTarget = false;
+        }
+        void TiledBackground(bool intro = false, bool boss = false)
+        {
+            if (ScreenName == "Combat" || ScreenName == "Map" || ScreenName == "Victory" || ScreenName == "Defeat")
             {
-                // Resolve the imported asset directly, including when art is reimported in an open editor session.
-                string asset = ScreenName == "Combat" ? "FestivalBattleBackground" : "FestivalMapBackground";
-                var sprite = Resources.Load<Sprite>("Sleigh/Art/Backgrounds/" + asset);
-                if (!sprite) throw new InvalidOperationException("Missing festival background: " + asset);
-                var backdrop = Ensure<Image>(Acquire(bg, "FestivalScenery", asset, 0, 0, 640, 360));
-                backdrop.sprite = sprite; backdrop.type = Image.Type.Simple;
-                backdrop.color = Color.white; backdrop.raycastTarget = false;
+                bool map = ScreenName == "Map";
+                Scenery(map ? "FestivalMapBackground" : "FestivalBattleBackground", Color.white);
+                FestivalSkyline.Add(bg, map, boss, ScreenName == "Victory" || ScreenName == "Defeat");
             }
-            else SpringFestivalBackdrop.Build(bg, SpringFestivalBackdrop.Setting.Village, intro);
+            else Scenery("FestivalLanternStreet", Hex(intro ? 0x866d7f : 0xb9a0ac));
         }
         void BindTip(Hotspot h, string title, string description)
         {
@@ -153,23 +175,24 @@ namespace Sleigh
         void ShowTip(string content)
         {
             content = Chinese.Text(content);
-            if (busy) return;
+            if (busy || dragGhost || !modal && (selectedGift != null || powerAim || potionAim >= 0)) return;
             if (!tip)
             {
                 tip = PanelBox(pop, 0, 0, 264, 100, Gold);
-                tipText = Label(tip, 9, 8, 246, content, 1, White, 0, true);
+                tipText = Label(tip, 12, 11, 240, content, 1, White, 0, true);
             }
-            tipText.Set(content); float h = 22 + PixelLabel.Lines(content, 246, 1, true).Count * 12;
+            tipText.Set(content); float h = 26 + PixelLabel.Lines(content, 240, 1, true).Count * 12;
             tip.sizeDelta = new Vector2(264, h);
-            var imgs = tip.GetComponentsInChildren<Image>();
-            if (imgs.Length >= 3) { imgs[0].rectTransform.sizeDelta = new Vector2(264, h); imgs[1].rectTransform.sizeDelta = new Vector2(262, h - 2); imgs[2].rectTransform.sizeDelta = new Vector2(258, h - 6); }
-            tip.gameObject.SetActive(true); tip.SetAsLastSibling();
+            tip.gameObject.SetActive(true);
+            tip.GetComponentInChildren<FestivalInlay>().rectTransform.sizeDelta = tip.sizeDelta; tip.SetAsLastSibling();
         }
         void HideTip() { if (tip) tip.gameObject.SetActive(false); }
         RectTransform OpenModal(string title, Action back = null, float titleScale = 1.1f)
         {
             ResetPointerInteraction(); CloseModal(); HideTip(); modal = Group(pop, "Modal:" + title);
-            stage.CoverScreen(Rect(modal, 0, 0, 640, 360, Hex(0x21121b, .94f), true).rectTransform);
+            stage.CoverScreen(Rect(modal, 0, 0, 640, 360, Hex(0x1c1221, .97f), true).rectTransform);
+            Rect(modal, 40, 10, 560, 1, Hex(0x9c5148));
+            Rect(modal, 40, 352, 560, 1, Hex(0x9c5148));
             modalBack = back ?? CloseModal; Label(modal, 30, 18, 580, title, titleScale, Gold, 1);
             if (tip) tip.SetAsLastSibling(); return modal;
         }
@@ -244,29 +267,48 @@ namespace Sleigh
                     SpringFestivalMenu.MenuButton(ui, 274, 272, 76, 22, "LEDGER", null)
                 });
             }
+            // Existing scenes retain the positions and handlers of the five authored buttons.
+            if (!bg.Find("FestivalLanternStreet"))
+            {
+                Scenery("FestivalLanternStreet", Hex(0xdfc8d4));
+                var sparks = bg.GetComponentInChildren<SpringFestivalMenu>();
+                if (sparks) sparks.transform.SetAsLastSibling();
+                FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, 74, 331, 94, 13, Hex(0x231323, .7f));
+                FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, 482, 331, 126, 13, Hex(0x231323, .7f));
+                var hero = Sprite(world, "Claus", DB.CharacterArt("mrs"), 121, 337);
+                var foe = Sprite(world, "Enemy", "santa", 545, 337);
+                if (stage.actorFlashMaterials?.Length > 0) hero.material = foe.material = stage.actorFlashMaterials[0];
+                SleighMotion.Add(hero.rectTransform, SleighMotion.Style.Pulse, .014f, 2.6f);
+                SleighMotion.Add(foe.rectTransform, SleighMotion.Style.Pulse, .012f, 1.8f);
+            }
             titleView.Bind(() => Navigate(ShowCharacters), () => ShowSaveSlots(false), ShowHelp, ShowSettings, () => OpenLedger());
         }
         void ShowCharacters()
         {
-            NewScreen("CharacterSelect", "menu"); Sprite(bg, "Background", "stage", 0, 0, 1, false);
+            NewScreen("CharacterSelect", "menu"); Scenery("FestivalStage", Color.white);
             string id = characters[characterIndex];
             Label(ui, 40, 16, 560, "WHO WILL SAVE CHRISTMAS?", 1.5f, Gold, 1);
-            var panel = PanelBox(ui, 170, 45, 300, 96, id == "tinsel" ? Green : Red); Appear(panel);
-            Label(panel, 8, 6, 284, DB.CharacterName(id).ToUpperInvariant(), 1, Gold, 1);
+            var panel = PanelBox(ui, 356, 77, 201, 185, Gold); Appear(panel);
+            Label(panel, 12, 14, 177, DB.CharacterName(id), 1.6f, Gold, 1);
             string[] blurbs = { "Runs the North Pole while Santa\ntakes all the credit.", "The reindeer with the brightest\nnose and the biggest heart." };
-            Label(panel, 8, 23, 284, blurbs[characterIndex], .85f, White, 1);
+            Label(panel, 12, 43, 177, blurbs[characterIndex], .86f, White, 1, true).lineGap = 3;
             string relic = id == "mrs" ? "cookietin" : id == "tinsel" ? "toolbelt" : "rednose";
-            Label(panel, 8, 60, 284, DB.CharacterHP(id) + " HP / " + DB.Relics[relic].name, .8f, Gold, 1);
-            Label(panel, 8, 77, 284, "Power: " + DB.PowerName(id), .8f, Pink, 1);
+            Sprite(panel, "Icon", "relic_" + relic, 29, 86);
+            Label(panel, 44, 81, 145, DB.CharacterHP(id) + " HP / " + DB.Relics[relic].name, .8f, Gold, 1);
+            Rect(panel, 18, 103, 165, 1, Hex(0x945245));
+            Label(panel, 12, 112, 177, DB.PowerName(id), 1, Gold, 1);
+            Label(panel, 16, 133, 169, DB.PowerDesc(id), .8f, White, 1, true).lineGap = 3;
             for (int i = 0; i < characters.Length; i++)
             {
-                int idx = i; float x = 320 + (i - (characters.Length - 1) * .5f) * 150;
-                var a = Sprite(world, "Claus", DB.CharacterArt(characters[i]), x, 288, 1.5f);
-                if (a) { a.color = i == characterIndex ? Color.white : Hex(0x666676); if (i == characterIndex) SleighMotion.Add(a.rectTransform, SleighMotion.Style.Pulse, .018f, 2.2f); }
-                var hot = Hot(ui, x - 50, 150, 100, 138, () => { characterIndex = idx; ShowCharacters(); }); BindTip(hot, DB.PowerName(characters[i]), DB.PowerDesc(characters[i]));
+                int idx = i; float x = 153 + i * 136;
+                FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, x - 56, 248, 112, 16, Hex(i == characterIndex ? 0xfb974b : 0x452334, .48f));
+                var a = Sprite(world, "Claus", DB.CharacterArt(characters[i]), x, 255, i == characterIndex ? 1.58f : 1.26f);
+                if (a) { if (stage.actorFlashMaterials?.Length > 0) a.material = stage.actorFlashMaterials[0]; a.color = i == characterIndex ? Color.white : Hex(0xa18486); if (i == characterIndex) SleighMotion.Add(a.rectTransform, SleighMotion.Style.Pulse, .018f, 2.2f); }
+                Label(ui, x - 55, 265, 110, DB.CharacterName(characters[i]), 1, i == characterIndex ? Gold : Muted, 1);
+                Hot(ui, x - 63, 91, 126, 191, () => { sound.Play("pick"); characterIndex = idx; ShowCharacters(); });
             }
             int unlocked = PlayerPrefs.GetInt("Sleigh.Advent", 0); advent = Mathf.Clamp(advent, 0, unlocked);
-            Button(ui, 228, 295, 22, 19, "-", () => { advent = Mathf.Max(0, advent - 1); ShowCharacters(); });
+            Button(ui, 228, 295, 22, 19, "-", () => { advent = Mathf.Max(0, advent - 1); ShowCharacters(); }, null, advent > 0);
             Label(ui, 255, 298, 130, advent == 0 ? "ADVENT OFF" : "ADVENT " + advent, .8f, Gold, 1);
             Button(ui, 390, 295, 22, 19, "+", () => { advent = Mathf.Min(unlocked, advent + 1); ShowCharacters(); }, null, advent < unlocked);
             if (advent > 0) BindTip(Hot(ui, 250, 294, 140, 22, () => ShowItem("ADVENT " + advent, string.Join("\n", DB.Advent.Take(advent)), "calendar")), "Advent " + advent, string.Join("\n", DB.Advent.Take(advent)));
@@ -299,7 +341,17 @@ namespace Sleigh
         void ShowHelp()
         {
             var m = OpenModal("HOW TO SAVE CHRISTMAS", titleScale: 1.4f);
-            Label(m, 56, 62, 528, "Give Gifts using Cheer. Choose a gift, then a monster; drag-and-drop also works. Cheer refills each turn. Wrap absorbs damage until your next turn. E ends the turn. P uses your charged power.\n\nFit toy parts to gifts. Give monsters things they love to pop Grumpy pips. A Softened monster skips its turn and joins you if you leave it unharmed. Hitting it breaks its trust.\n\nTake rewards, then leave a gift for a child. Fulfill their wish for +4 Spirit. Your sack needs at least 5 gifts. Spirit fades nightly and changes Krampus's strength.\n\nBeat all 24 nights. Can you bring Santa home without hurting him?", 1.2f, White, 0, true);
+            var guide = PanelBox(m, 46, 53, 548, 240, Hex(0xe5a25d));
+            void row(int y, string icon, string title, string body)
+            {
+                Sprite(guide, "Icon", icon, 35, y + 21, 1, true, 23, 23);
+                Label(guide, 66, y, 448, title, 1, Gold);
+                Label(guide, 66, y + 17, 448, body, 1, White, 0, true).lineGap = 3;
+            }
+            row(15, "orb", "消耗喜气，打出年礼", "点击年礼再选择目标，或直接拖动出牌。\n每回合恢复喜气。护甲可抵挡伤害，持续至下回合。");
+            row(70, "heart", "化解祟气，结交伙伴", "为年礼装上配件，送出怪物喜欢的年礼来降低祟气。\n安抚后它会跳过行动，别再伤害它，就能结为伙伴。");
+            row(125, "gift", "留下年礼，点亮灯火", "每晚留下年礼，福袋至少保留5张。满足心愿可额外获得4点年味。\n年味会影响年兽的实力，走完24站迎战年兽。");
+            row(180, "ledger", "快捷操作", "1-9 和 0 选择手牌，右键取消。E 结束回合，P 或 Q 使用能力，Tab 查看福袋。");
             Button(m, 240, 314, 160, 28, "LET'S GO", CloseModal, Hex(0x1c5a3a), captionScale: 1.05f);
         }
         void ShowSettings()
@@ -307,15 +359,28 @@ namespace Sleigh
             if (busy) return; var m = OpenModal("SETTINGS", titleScale: 1.4f);
             void volume(string name, float y, Func<float> get, Action<float> set)
             {
-                Label(m, 160, y + 6, 208, name + " " + Mathf.RoundToInt(get() * 100) + "%", 1.15f);
-                Button(m, 380, y, 32, 28, "-", () => { set(Mathf.Clamp01(get() - .1f)); sound.Apply(); ShowSettings(); }, captionScale: 1.1f);
-                Button(m, 422, y, 32, 28, "+", () => { set(Mathf.Clamp01(get() + .1f)); sound.Apply(); ShowSettings(); }, captionScale: 1.1f);
+                Label(m, 73, y + 4, 153, name + " " + Mathf.RoundToInt(get() * 100) + "%", 1);
+                Rect(m, 73, y + 21, 142, 3, Hex(0x673040));
+                Rect(m, 73, y + 21, 142 * get(), 3, Gold);
+                Button(m, 231, y, 30, 26, "-", () => { set(Mathf.Clamp01(get() - .1f)); ShowSettings(); }, captionScale: 1.1f);
+                Button(m, 268, y, 30, 26, "+", () => { set(Mathf.Clamp01(get() + .1f)); ShowSettings(); }, captionScale: 1.1f);
             }
-            volume("MASTER", 56, () => sound.master, v => sound.master = v); volume("MUSIC", 90, () => sound.musicVolume, v => sound.musicVolume = v); volume("EFFECTS", 124, () => sound.effectsVolume, v => sound.effectsVolume = v);
-            Button(m, 160, 160, 288, 28, "MUTE: " + (sound.mute ? "ON" : "OFF"), () => { sound.mute = !sound.mute; sound.Apply(); ShowSettings(); }, captionScale: 1.05f);
-            Button(m, 160, 194, 288, 28, "REDUCE MOTION: " + (reduceMotion ? "ON" : "OFF"), () => { reduceMotion = !reduceMotion; PlayerPrefs.SetInt("Sleigh.ReduceMotion", reduceMotion ? 1 : 0); ShowSettings(); }, captionScale: 1.05f);
-            Button(m, 160, 228, 288, 28, "FAST ENEMY: " + (fastEnemy ? "ON" : "OFF"), () => { fastEnemy = !fastEnemy; PlayerPrefs.SetInt("Sleigh.FastEnemy", fastEnemy ? 1 : 0); ShowSettings(); }, captionScale: 1.05f);
-            Button(m, 160, 262, 288, 28, "CONFIRM END TURN: " + (confirmEnd ? "ON" : "OFF"), () => { confirmEnd = !confirmEnd; PlayerPrefs.SetInt("Sleigh.ConfirmEnd", confirmEnd ? 1 : 0); ShowSettings(); }, captionScale: 1.05f);
+            PanelBox(m, 51, 52, 268, 239, Muted);
+            PanelBox(m, 327, 52, 260, 239, Muted);
+            volume("MASTER", 72, () => sound.master, v => { sound.master = v; sound.Apply(); });
+            volume("MUSIC", 113, () => sound.musicVolume, v => { sound.musicVolume = v; sound.Apply(); });
+            volume("EFFECTS", 154, () => sound.effectsVolume, v => { sound.effectsVolume = v; sound.Apply(); });
+            volume("屏幕震动", 195, () => ShakeScale, v => { ShakeScale = v; PlayerPrefs.SetFloat("Sleigh.ShakeScale", v); });
+            volume("闪光强度", 236, () => FlashScale, v => { FlashScale = v; PlayerPrefs.SetFloat("Sleigh.FlashScale", v); });
+            void toggle(string name, int y, bool active, Action click)
+            {
+                Button(m, 345, y, 224, 34, name + (active ? "ON" : "OFF"), () => { click(); ShowSettings(); },
+                    active ? Hex(0x246052) : Hex(0x743247), captionScale: 1);
+            }
+            toggle("MUTE: ", 74, sound.mute, () => { sound.mute = !sound.mute; sound.Apply(); });
+            toggle("REDUCE MOTION: ", 124, reduceMotion, () => { reduceMotion = !reduceMotion; PlayerPrefs.SetInt("Sleigh.ReduceMotion", reduceMotion ? 1 : 0); });
+            toggle("FAST ENEMY: ", 174, fastEnemy, () => { fastEnemy = !fastEnemy; PlayerPrefs.SetInt("Sleigh.FastEnemy", fastEnemy ? 1 : 0); });
+            toggle("CONFIRM END TURN: ", 224, confirmEnd, () => { confirmEnd = !confirmEnd; PlayerPrefs.SetInt("Sleigh.ConfirmEnd", confirmEnd ? 1 : 0); });
             Button(m, 160, 314, 134, 28, "BACK", CloseModal, Hex(0x1c5a3a), captionScale: 1.05f);
             if (run != null && run.active) Button(m, 314, 314, 134, 28, "TITLE", () => Confirm("Return to title? Continue resumes from the start of this night.", () => Navigate(ShowTitle)), captionScale: 1.05f);
         }

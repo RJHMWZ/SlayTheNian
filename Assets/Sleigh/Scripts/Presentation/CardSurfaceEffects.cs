@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -8,7 +9,8 @@ namespace Sleigh
     public sealed class CardSurfaceEffects : MonoBehaviour
     {
         static Material surfaceMaterial;
-        CardSurfaceMesh[] layers;
+        readonly List<CardSurfaceMesh> layers = new List<CardSurfaceMesh>(10);
+        readonly List<Graphic> graphics = new List<Graphic>(10);
         RectTransform card;
         float dissolve, phase;
         bool reduced;
@@ -30,13 +32,16 @@ namespace Sleigh
             // Cosmetic phase must not consume the seeded gameplay RNG.
             phase = Mathf.Repeat((identity > 0 ? identity : transform.GetSiblingIndex() + 1) * .173f + .31f, 1);
             var canvas = GetComponentInParent<Canvas>();
-            if (canvas) canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1;
-            var graphics = GetComponentsInChildren<Graphic>(true);
-            layers = new CardSurfaceMesh[graphics.Length];
-            for (int i = 0; i < graphics.Length; i++)
+            if (canvas && (canvas.additionalShaderChannels & AdditionalCanvasShaderChannels.TexCoord1) == 0)
+                canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1;
+            GetComponentsInChildren(false, graphics);
+            layers.Clear();
+            foreach (var graphic in graphics)
             {
-                layers[i] = PixelUI.Ensure<CardSurfaceMesh>(graphics[i]);
-                layers[i].Bind(this);
+                if (graphic.raycastTarget && graphic.GetComponent<Hotspot>()) continue;
+                var layer = PixelUI.Ensure<CardSurfaceMesh>(graphic);
+                layers.Add(layer);
+                layer.Bind(this);
             }
         }
 
@@ -56,7 +61,6 @@ namespace Sleigh
 
         void DirtyLayers()
         {
-            if (layers == null) return;
             foreach (var layer in layers) if (layer) layer.Refresh();
         }
 

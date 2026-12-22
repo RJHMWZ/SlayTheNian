@@ -49,13 +49,39 @@ namespace Sleigh.Editor
             }
             Debug.Log("Spring Festival: " + count + " theme assertions passed, including all twelve recruitable guardians, Nian routes, format tokens and font coverage.");
         }
+        static void VerifyPixelAssets()
+        {
+            foreach (var assetId in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Sleigh/Resources/Sleigh/Art" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(assetId);
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                Require(importer && importer.filterMode == FilterMode.Point && !importer.mipmapEnabled
+                    && importer.npotScale == TextureImporterNPOTScale.None && importer.spritePixelsPerUnit == 1
+                    && importer.textureCompression == TextureImporterCompression.Uncompressed, "pixel import settings " + path);
+            }
+            foreach (var name in new[] { "FestivalLanternStreet", "FestivalBattleBackground", "FestivalStage", "FestivalHearth", "FestivalMapBackground" })
+            {
+                var scene = Resources.Load<Sprite>("Sleigh/Art/Backgrounds/" + name);
+                Require(scene && scene.rect.size == new Vector2(640, 360), "native stage size " + name);
+            }
+            var supplies = DB.All.potions.Select(p => DB.Sprite("Icon", "potion_" + p.id)).ToArray();
+            Require(supplies.All(s => s && s.texture.name == "FestivalInkAtlas" && s.rect.size == new Vector2(20, 23))
+                && supplies.Select(s => s.rect).Distinct().Count() == supplies.Length, "distinct supply sprites");
+            foreach (var id in new[] { "santa", "krampus" })
+            {
+                var sprite = DB.Sprite("Enemy", id);
+                Require(sprite && sprite.texture.name == "FestivalInkAtlas" && sprite.pivot.y == 0
+                    && sprite == DB.Sprite("Gift", id), "Nian sprite and anchor " + id);
+            }
+        }
         [MenuItem("Sleigh/Verify Migrated Rules")]
         public static void Verify()
         {
             bool suppression = Ledger.SuppressNotes; Ledger.SuppressNotes = true; count = 0;
             try
             {
-                DB.Load(); Require(DB.All.gifts.Count(x => x.type != "friend") == 47, "47 base gifts");
+                DB.Load(); VerifyPixelAssets();
+                Require(DB.All.gifts.Count(x => x.type != "friend") == 47, "47 base gifts");
                 Require(DB.All.gifts.Count(x => x.type == "friend") == 24, "24 dynamically derived friends");
                 Require(DB.All.enemies.Length == 28 && DB.All.relics.Length == 32 && DB.All.potions.Length == 20 && DB.All.events.Length == 26 && DB.All.parts.Length == 10, "source catalogs");
                 foreach (string category in new[] { "atk", "skl", "pow", "curse", "friend" })

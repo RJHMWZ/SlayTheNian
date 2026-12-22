@@ -94,8 +94,12 @@ Shader "Sleigh/UI Card Surface"
                     float clock = _PreviewTime >= 0 ? _PreviewTime : _Time.y;
                     float cycle = frac(clock / max(.5, _ShinePeriod) + i.surface.w);
                     float center = lerp(-.3, 1.75, saturate(cycle / .26));
-                    float band = 1 - smoothstep(_ShineWidth * .2, _ShineWidth, abs(uv.x * .85 + uv.y * .55 - center));
-                    c.rgb = lerp(c.rgb, fixed3(1,1,1), band * _ShineStrength * step(cycle, .26));
+                    // Two hard foil bands on the illustration, away from the name and cost.
+                    float2 grid = floor(uv * float2(66,88)) / float2(66,88);
+                    float d = abs(grid.x * .85 + grid.y * .55 - center);
+                    float band = .30 * step(d, _ShineWidth * .77) + .26 * step(d, _ShineWidth * .26);
+                    band *= step(.26,grid.y) * step(grid.y,.74) * step(.06,grid.x) * step(grid.x,.94);
+                    c.rgb = lerp(c.rgb, fixed3(1,.84,.56), band * _ShineStrength * step(cycle, .26));
                 }
                 #ifdef UNITY_UI_CLIP_RECT
                 c.a *= UnityGet2DClipping(i.worldPosition.xy, _ClipRect);

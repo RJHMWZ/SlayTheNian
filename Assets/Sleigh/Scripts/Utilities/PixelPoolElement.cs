@@ -19,11 +19,13 @@ namespace Sleigh
             var cg = GetComponent<CanvasGroup>(); if (cg) { cg.alpha = 1; cg.blocksRaycasts = true; cg.interactable = true; }
             var hot = GetComponent<Hotspot>(); if (hot) hot.ClearBindings();
             var motion = GetComponent<SleighMotion>(); if (motion) motion.ResetMotion();
-            var bucket = GetComponent<PixelPoolBucket>(); if (bucket) bucket.ReleaseChildren();
+            if (generation == 1) { var bucket = GetComponent<PixelPoolBucket>(); if (bucket) bucket.ReleaseChildren(); }
             gameObject.SetActive(true);
         }
         public void Release()
         {
+            // Baked objects have generation zero. A returned subtree is already clean.
+            if (!inUse && generation != 0 && !gameObject.activeSelf) return;
             generation++; inUse = false;
             var hot = GetComponent<Hotspot>(); if (hot) hot.ClearBindings();
             var bucket = GetComponent<PixelPoolBucket>(); if (bucket) bucket.ReleaseChildren();

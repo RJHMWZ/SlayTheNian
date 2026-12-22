@@ -40,7 +40,15 @@ Shader "Sleigh/UI Pixel Flash"
             }
             fixed4 frag(v2f i) : SV_Target
             {
-                fixed4 c=(tex2D(_MainTex,i.texcoord)+_TextureSampleAdd)*i.color;
+                fixed4 c=tex2D(_MainTex,i.texcoord)+_TextureSampleAdd;
+                // Bring black and near-black sprite ink into the same plum ramp as the new atlas.
+                #ifdef UNITY_COLORSPACE_GAMMA
+                const half3 ink = half3(.157,.082,.149);
+                #else
+                const half3 ink = half3(.0212,.0075,.0194);
+                #endif
+                c.rgb=max(c.rgb,ink);
+                c*=i.color;
                 c.rgb=lerp(c.rgb,_FlashColor.rgb,saturate(_Flash));
                 #ifdef UNITY_UI_CLIP_RECT
                 c.a*=UnityGet2DClipping(i.worldPosition.xy,_ClipRect);

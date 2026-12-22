@@ -90,6 +90,26 @@ namespace Sleigh.Editor
             Require(!(RectTransform)ghostField.GetValue(root) && typeof(GameRoot).GetField("selectedGift", Private).GetValue(root) == null,
                 "losing focus clears drag and targeting state");
 
+            // A rejected drop and an oversized hover must leave both the model and the input slots intact.
+            var tickHand = typeof(GameRoot).GetMethod("TickHand", Private);
+            int energy = root.battle.Energy;
+            var beforeHand = root.battle.Hand.ToArray();
+            foreach (var button in playable)
+            {
+                tickHand.Invoke(root, new object[] { 1f });
+                var center = button.transform.position;
+                button.enter();
+                tickHand.Invoke(root, new object[] { 1f });
+                Require(Vector3.Distance(center, button.transform.position) < .01f, "lifting a card never moves its hit slot");
+                button.exit();
+                var cancel = new PointerEventData(EventSystem.current)
+                    { pointerId = 4, position = RectTransformUtility.WorldToScreenPoint(null, center) };
+                button.beginDrag(cancel); button.endDrag(cancel);
+                Require(root.battle.Hand.SequenceEqual(beforeHand) && root.battle.Energy == energy &&
+                    !(RectTransform)ghostField.GetValue(root), "releasing over the hand cancels without spending");
+            }
+            tickHand.Invoke(root, new object[] { 1f });
+
             var targetMethod = typeof(GameRoot).GetMethod("TargetAt", Private);
             var targetAt = (Func<Vector2, Unit>)Delegate.CreateDelegate(typeof(Func<Vector2, Unit>), root, targetMethod);
             var actors = (System.Collections.IDictionary)typeof(GameRoot).GetField("actors", Private).GetValue(root);

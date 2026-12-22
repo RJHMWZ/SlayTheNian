@@ -36,6 +36,7 @@ namespace Sleigh
         public int bakeVersion;
         float flashAlpha, flashFade = 5, transitionAlpha, shake, punch;
         Color flashColor;
+        float impactAge, impactDirection;
         public View Show(string name)
         {
             View selected = null;
@@ -43,7 +44,7 @@ namespace Sleigh
             { bool active = v.name == name; v.background.gameObject.SetActive(active); v.world.gameObject.SetActive(active); v.ui.gameObject.SetActive(active); if (active) selected = v; }
             if (selected == null) throw new InvalidOperationException("Scene has no baked view: " + name);
             if (snowRoot) snowRoot.gameObject.SetActive(false);
-            if (particles) particles.ClearParticles(); shake = punch = 0;
+            if (particles) particles.ClearParticles(); shake = punch = flashAlpha = 0;
             if (battleEffects) battleEffects.ClearEffects();
             if (arrowRoot) arrowRoot.gameObject.SetActive(false); if (reactionIcon) reactionIcon.gameObject.SetActive(false);
             if (bannerRoot) bannerRoot.gameObject.SetActive(false); if (bubbleRoot) bubbleRoot.gameObject.SetActive(false); if (lowHealthRoot) lowHealthRoot.gameObject.SetActive(false);
@@ -51,8 +52,13 @@ namespace Sleigh
             return selected;
         }
         public void Flash(Color color, float alpha = .2f, float seconds = .2f)
-        { flashColor = color; flashAlpha = Mathf.Clamp01(alpha) * screenFlashIntensity; flashFade = flashAlpha / Mathf.Max(.01f, seconds); }
-        public void Impact(float strength, float zoom = .025f) { shake = Mathf.Max(shake, strength * screenShakeIntensity); punch = Mathf.Max(punch, zoom * screenShakeIntensity); }
+        { flashColor = color; flashAlpha = Mathf.Clamp01(alpha) * screenFlashIntensity * (GameRoot.Instance ? GameRoot.Instance.FlashScale : 1); flashFade = flashAlpha / Mathf.Max(.01f, seconds); }
+        public void Impact(float strength, float zoom = .025f, float direction = 1)
+        {
+            float weight = screenShakeIntensity * (GameRoot.Instance ? GameRoot.Instance.ShakeScale : 1);
+            impactAge = 0; impactDirection = direction;
+            shake = Mathf.Max(shake, strength * weight); punch = Mathf.Max(punch, zoom * weight);
+        }
         public void Transition() { if (Application.isPlaying && !IsTransitioning) transitionAlpha = .85f; }
 
         public bool Navigate(Action next)
@@ -117,10 +123,12 @@ namespace Sleigh
             flashAlpha = Mathf.Max(0, flashAlpha - dt * flashFade); transitionAlpha = Mathf.Max(0, transitionAlpha - dt * 5);
             if (flashOverlay) flashOverlay.color = new Color(flashColor.r, flashColor.g, flashColor.b, reduced ? 0 : flashAlpha);
             if (transitionOverlay) { transitionOverlay.color = new Color(0, 0, 0, transitionAlpha); transitionOverlay.raycastTarget = transitionAlpha > .12f; }
-            shake *= Mathf.Exp(-14 * dt); punch *= Mathf.Exp(-10 * dt);
+            impactAge += dt;
+            shake = shake < .1f ? 0 : shake * Mathf.Exp(-15 * dt);
+            punch = punch < .001f ? 0 : punch * Mathf.Exp(-12 * dt);
             if (worldLayer)
             {
-                worldLayer.anchoredPosition = new Vector2(320, -180) + (reduced ? Vector2.zero : new Vector2(Mathf.Sin(Time.unscaledTime * 91), Mathf.Cos(Time.unscaledTime * 77)) * shake);
+                worldLayer.anchoredPosition = new Vector2(320, -180) + (reduced ? Vector2.zero : new Vector2(Mathf.Round(impactDirection * Mathf.Sin(impactAge * 82) * shake), Mathf.Round(Mathf.Sin(impactAge * 65) * shake * .45f)));
                 worldLayer.localScale = Vector3.one * (1 + (reduced ? 0 : punch));
             }
         }

@@ -17,7 +17,16 @@ namespace Sleigh
         RectTransform dragGhost, handRoot, battleControls;
         int dragPointer = int.MinValue;
         PixelLabel orbNumber, drawNumber, discardNumber, consumedNumber, comboNumber;
-        Image powerFill;
+        Image powerFill, energyOrb;
+        bool orbLit;
+        GameObject actorPrefab;
+        Vector2 dragPoint, dropOrigin;
+        int droppedUid = int.MinValue;
+        RectTransform aimStrip, targetFrame;
+        PixelLabel aimLabel;
+        int controlsPower, controlsTurn;
+        int aimDamage = -1;
+        Unit aimUnit;
         Image assistingGuest;
         float guestHomeX, guestKick;
         RectTransform powerButton;
@@ -32,11 +41,11 @@ namespace Sleigh
         int viewHp, viewMaxHp, viewEnergy, viewPower, viewCookies, viewSpirit, viewDraw, viewDiscard, viewConsumed;
 
         sealed class HandVisual
-        { public Gift gift; public RectTransform root; public Image illustration; public float x, y, rotation, scale = 1; public bool drawing; }
+        { public Gift gift; public RectTransform root; public PixelLabel cost; public RectTransform hit; public CanvasGroup opacity; public bool playable, slotReady; public int slotCount; public float x, y, rotation, scale = 1; public bool drawing; }
         sealed class ActorVisual
         {
             static readonly int FlashProperty = Shader.PropertyToID("_Flash");
-            public Unit unit, frame; public RectTransform root, hud; public Image art, ghostFill, healthFill, previewFill;
+            public Unit unit, frame; public RectTransform root, hud, shadow; public float tilt, nextFloat; public int floatLane; public Image art, ghostFill, healthFill, previewFill;
             public Image[] hearts, pips, pipPreview; public PixelLabel hpLabel, intentLabel;
             public float x, y = 226, offsetX, offsetY, sx = 1, sy = 1, alpha = 1, flash, ghost, ghostDelay;
             public bool hidden;
@@ -48,7 +57,15 @@ namespace Sleigh
                 if (!root || hidden || !art) return;
                 float dt = Time.unscaledDeltaTime, breath = reduced ? 0 : Mathf.Sin(Time.unscaledTime * 2.2f + x) * .018f;
                 root.anchoredPosition = new Vector2(Mathf.Round(x + (reduced ? 0 : offsetX)), -Mathf.Round(y + (reduced ? 0 : offsetY)));
-                root.localScale = reduced ? Vector3.one : new Vector3(sx * (1 - breath * .5f), sy * (1 + breath), 1);
+                // Snap idle breathing to whole rows of the source sprite. Keep lunges fluid.
+                float idleHeight = Mathf.Max(1, Height);
+                root.localScale = reduced ? Vector3.one : new Vector3(sx, sy * (1 + Mathf.Round(breath * idleHeight) / idleHeight), 1);
+                root.localRotation = reduced || tilt == 0 ? Quaternion.identity : Quaternion.Euler(0, 0, tilt);
+                if (shadow)
+                {
+                    shadow.anchoredPosition = new Vector2(Mathf.Round(x + offsetX) - shadow.sizeDelta.x / 2, -221);
+                    shadow.localScale = Vector3.one * Mathf.Clamp01(alpha + offsetY / 80);
+                }
                 art.color = new Color(1, 1, 1, alpha);
                 float visibleFlash = reduced ? 0 : flash;
                 if (lastFlash != visibleFlash)
@@ -62,14 +79,12 @@ namespace Sleigh
                     else { ghost = frame.Hp; ghostDelay = 0; }
                     ghostFill.rectTransform.sizeDelta = new Vector2(Mathf.Round(56 * Mathf.Max(0, ghost) / frame.MaxHp), 5);
                 }
-                if (intentLabel)
-                    intentLabel.rectTransform.localScale = Vector3.one * (reduced ? 1 : 1 + (frame != null && frame.Soft ? .03f : .015f) * Mathf.Sin(Time.unscaledTime * 3 + x));
             }
         }
         Unit Display(Unit u) => displayedUnits.TryGetValue(u, out var f) ? f : u;
         public void StartBattle(string[] ids, string kind)
         {
-            NewScreen("Combat", kind == "boss" ? "boss" : "battle"); TiledBackground();
+            NewScreen("Combat", kind == "boss" ? "boss" : "battle"); TiledBackground(boss: kind == "boss");
             battle = new Battle(run, ids, kind); presentedHand.Clear(); usingVisualNumbers = true; comboCount = 0;
             viewHp = run.hp; viewMaxHp = run.maxHp; viewCookies = run.cookies; viewSpirit = run.spirit;
             viewEnergy = 0; viewPower = 40; viewDraw = run.bag.Count; viewDiscard = viewConsumed = 0;
@@ -84,12 +99,18 @@ namespace Sleigh
         {
             if (actors.TryGetValue(model, out var existing)) return existing;
             var frame = Display(model);
-            var prefab = Resources.Load<GameObject>("Sleigh/Prefabs/ActorView");
-            var root = Acquire(world, "Actor", model.Name, frame.X, 226, 1, 1, prefab);
+            if (!actorPrefab) actorPrefab = Resources.Load<GameObject>("Sleigh/Prefabs/ActorView");
+            var root = Acquire(world, "Actor", model.Name, frame.X, 226, 1, 1, actorPrefab);
             var a = new ActorVisual { unit = model, frame = frame, x = frame.X, ghost = frame.Hp, root = root };
             a.art = Sprite(root, frame.IsPlayer ? "Claus" : "Enemy", frame.IsPlayer ? DB.CharacterArt(frame.Id) : frame.Id, 0, 0, frame.IsPlayer ? 1 : frame.Def.scale);
-            if (Application.isPlaying && !IsBaking && a.art.material && a.art.material.shader.name == "Sleigh/UI Pixel Flash")
-                a.art.material = ActorMaterial(a.art.material);
+            if (Application.isPlaying && !IsBaking && stage.actorFlashMaterials != null && stage.actorFlashMaterials.Length > 0)
+            {
+                // Pooled actors need independent flash state even after a charm, spawn or layout reload.
+                var source = stage.actorFlashMaterials[actors.Count % stage.actorFlashMaterials.Length];
+                if (source) a.art.material = ActorMaterial(source);
+            }
+            a.shadow = FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, frame.X - 32, 221, Mathf.Round(a.Width * .94f), 10, Hex(0x160f24, .46f)).rectTransform;
+            a.shadow.SetAsFirstSibling();
             a.hearts = new[] { Sprite(root, "HeartEye", "Animation 1", -6, -50), Sprite(root, "HeartEye", "Animation 1", 6, -50) };
             actors.Add(model, a); ConfigureHearts(a); return a;
         }
@@ -141,6 +162,7 @@ namespace Sleigh
         {
             if (ScreenName != "Combat" || battle == null) return;
             foreach (var actor in actors.Values) { actor.hud = null; actor.healthFill = actor.ghostFill = actor.previewFill = null; actor.pips = actor.pipPreview = null; actor.intentLabel = null; }
+            controlsPower = battle.Power; controlsTurn = battle.Turn; doubleAtStart = battle.DoubleNext;
             Clear(ui); handViews.Clear(); handOrder.Clear(); Hud();
             Hot(ui, 0, 45, 640, 206, () => { if (!busy) CancelAim(); });
             foreach (var u in new[] { battle.Player }.Concat(battle.Units)) if (!Display(u).Dead) BuildUnitHud(AddActor(u));
@@ -149,9 +171,11 @@ namespace Sleigh
             if (!usingVisualNumbers) { presentedHand.Clear(); presentedHand.AddRange(battle.Hand.Select(g => g.Copy())); }
             foreach (var g in cards.ToArray()) MakeHandVisual(g, false);
             battleControls = Acquire(ui, "BattleControls", "Battle controls");
-            Sprite(battleControls, "Icon", battle.Energy > 0 ? "orb" : "orb_empty", 36, 292);
-            orbNumber = Label(battleControls, 9, 286, 54, (usingVisualNumbers ? viewEnergy : battle.Energy) + "/" + battle.MaxEnergy, 1, White, 1);
-            BindTip(Hot(battleControls, 14, 270, 44, 43, null), "Cheer", "Spent to give gifts. Refills every turn.");
+            FestivalInlay.Draw(battleControls, FestivalInlay.Style.Panel, 6, 265, 67, 49, Hex(0xe7a74d));
+            orbLit = (usingVisualNumbers ? viewEnergy : battle.Energy) > 0;
+            energyOrb = Sprite(battleControls, "Icon", orbLit ? "orb" : "orb_empty", 24, 289, 1, true, 25, 25);
+            orbNumber = Label(battleControls, 35, 282, 32, (usingVisualNumbers ? viewEnergy : battle.Energy) + "/" + battle.MaxEnergy, 1.16f, Gold, 1);
+            BindTip(Hot(battleControls, 6, 265, 67, 49, null), "Cheer", "Spent to give gifts. Refills every turn.");
             Sprite(battleControls, "Icon", "sack", 30, 336); drawNumber = Label(battleControls, 42, 330, 45, battle.DrawPile.Count.ToString(), 1);
             BindTip(Hot(battleControls, 8, 317, 70, 35, () => OpenBag(battle.DrawPile.OrderBy(x => x.Name).ToList(), "IN THE SACK (random order)")), "Draw pile", "Click to view. Order is hidden.");
             Sprite(battleControls, "Icon", "sleigh", 610, 336); discardNumber = Label(battleControls, 552, 330, 43, battle.Discard.Count.ToString(), 1, White, 2);
@@ -163,9 +187,15 @@ namespace Sleigh
             string nextAid = battle.AidOrder[battle.AidIndex % battle.AidOrder.Length];
             BindTip(power, DB.PowerName(run.character) + " / " + battle.Power + "%", DB.PowerDesc(run.character) + (run.character == "rudolph" ? "\n下一位：" + DB.Enemies[nextAid].name + "\n" + DB.ZodiacAidDescription(nextAid) : ""));
             Button(battleControls, 546, 285, 88, 24, "END TURN", RequestEndTurn, Hex(0x8e1d2b));
-            comboNumber = Label(battleControls, 82, 253, 180, comboCount >= 2 ? "GIFT COMBO x" + comboCount : "", .85f, Gold);
-            Label(battleControls, 10, 54, 140, "TURN " + battle.Turn, .75f, Muted);
-            if (selectedGift != null || powerAim || potionAim >= 0) Label(ui, 125, 70, 390, "CHOOSE A MONSTER / RIGHT CLICK TO CANCEL", .75f, Gold, 1);
+            comboNumber = Label(battleControls, 10, 76, 160, comboCount >= 2 ? "GIFT COMBO x" + comboCount : "", .85f, Gold);
+            FestivalInlay.Draw(battleControls, FestivalInlay.Style.Badge, 6, 48, 58, 21, Hex(0x241629, .9f));
+            Label(battleControls, 12, 54, 140, "TURN " + battle.Turn, .75f, Muted);
+            aimStrip = Group(battleControls, "Aim instructions", 201, 51, 238, 24);
+            FestivalInlay.Draw(aimStrip, FestivalInlay.Style.Badge, 0, 0, 238, 24, Hex(0x221323, .96f));
+            aimLabel = Label(aimStrip, 5, 6, 228, "", 1, Gold, 1);
+            aimStrip.gameObject.SetActive(false); aimDamage = -1;
+            targetFrame = FestivalInlay.Draw(battleControls, FestivalInlay.Style.Focus, 0, 0, 60, 80, Gold).rectTransform;
+            targetFrame.gameObject.SetActive(false);
             if (usingVisualNumbers) UpdateBattleCounters();
         }
         void BuildUnitHud(ActorVisual a)
@@ -177,7 +207,7 @@ namespace Sleigh
             var p = a.hud;
             if (!u.Charmed)
             {
-                Rect(p, -30, -2, 60, 9, Hex(0x05050b)); Rect(p, -28, 0, 56, 5, Hex(0x3a1018));
+                Rect(p, -30, -2, 60, 9, Hex(0x201222)); Rect(p, -28, 0, 56, 5, Hex(0x3a1018));
                 a.ghostFill = Rect(p, -28, 0, 56 * Mathf.Max(0, a.ghost) / u.MaxHp, 5, Color.white);
                 a.healthFill = Rect(p, -28, 0, Mathf.Round(56 * Mathf.Max(0, u.Hp) / u.MaxHp), 5, u.Block > 0 ? Hex(0x3b86c8) : Red);
                 Rect(p, -28, 0, Mathf.Round(56 * Mathf.Max(0, u.Hp) / u.MaxHp), 1, Hex(0xffffff, .35f));
@@ -185,7 +215,7 @@ namespace Sleigh
                 int textY = 8;
                 if (!u.IsPlayer)
                 {
-                    Rect(p, -30, 5, 60, 8, Hex(0x05050b)); textY = 15;
+                    Rect(p, -30, 5, 60, 8, Hex(0x201222)); textY = 15;
                     Rect(p, -28, 7, 56, 4, Hex(0x1a1020));
                     a.pips = new Image[u.PipMax]; a.pipPreview = new Image[u.PipMax];
                     int width = u.PipMax > 0 ? Mathf.Min(10, (56 - u.PipMax + 1) / u.PipMax) : 0;
@@ -202,20 +232,33 @@ namespace Sleigh
                 int st = 0;
                 foreach (var kv in u.Status)
                 {
-                    if (kv.Value <= 0) continue; float x = -34 + st % 4 * 23, y = textY + 12 + st / 4 * 13;
+                    if (kv.Value <= 0) continue; float x = -34 + st % 4 * 21, y = -20 - st / 4 * 15;
+                    FestivalInlay.Draw(p, FestivalInlay.Style.Badge, x - 3, y - 2, 21, 15, Hex(0x200f21, .92f));
                     Sprite(p, "Icon", "st_" + kv.Key, x + 4, y + 6); Label(p, x + 9, y, 22, kv.Value.ToString(), .75f, DB.Debuff(kv.Key) ? Pink : White);
-                    int id = Array.IndexOf(DB.StatusIds, kv.Key); if (id >= 0) BindTip(Hot(p, x - 3, y - 2, 24, 13, null), DB.StatusNames[id] + " " + kv.Value, DB.StatusDesc[id]); st++;
+                    int id = Array.IndexOf(DB.StatusIds, kv.Key); if (id >= 0)
+                    {
+                        var status = Hot(p, x - 3, y - 2, 21, 15, () =>
+                        {
+                            if (selectedGift != null || powerAim || potionAim >= 0) { if (!u.IsPlayer) ClickUnit(a.unit); }
+                            else ShowItem(DB.StatusNames[id], DB.StatusDesc[id], "st_" + kv.Key);
+                        });
+                        BindTip(status, DB.StatusNames[id] + " " + kv.Value, DB.StatusDesc[id]);
+                    }
+                    st++;
                 }
             }
             if (!u.IsPlayer)
             {
-                float intentY = -a.Height - 15;
+                float intentY = Mathf.Max(-139, -a.Height - 23);
                 var move = !string.IsNullOrEmpty(u.Move) ? u.Def.Move(u.Move) : null;
                 string icon = u.Soft || u.Charmed ? "heart" : move != null && move.actions.Any(ac => ac.op == "atk") ? "intent_attack" : move != null && move.actions.Any(ac => ac.op == "flee") ? "intent_escape" : move != null && move.actions.Any(ac => ac.op == "def") ? "intent_defend" : "intent_buff";
-                Sprite(p, "Icon", icon, 0, intentY - 5); string intent = DisplayIntent(u);
-                a.intentLabel = Label(p, -66, intentY + 3, 132, intent, .8f, u.Charmed || u.Soft ? Pink : Gold, 1, true);
+                string intent = DisplayIntent(u);
+                FestivalInlay.Draw(p, FestivalInlay.Style.Badge, -42, intentY - 7, 84, 19, Hex(0x281629, .95f));
+                Sprite(p, "Icon", icon, -32, intentY + 2);
+                a.intentLabel = Label(p, -23, intentY - 3, 61, intent, .86f, u.Charmed || u.Soft ? Pink : Gold, 1);
                 var model = a.unit;
                 var hot = Hot(p, -Mathf.Max(30, a.Width / 2), -a.Height - 6, Mathf.Max(60, a.Width), a.Height + 23, () => ClickUnit(model), () => { hoveredUnit = model; }, () => { if (hoveredUnit == model) hoveredUnit = null; });
+                hot.transform.SetAsFirstSibling();
                 var entry = Ledger.Get(u.Id);
                 BindTip(hot, u.Name, intent + (u.PipMax > 0 ? "\nGrumpy: " + u.Pips + "/" + u.PipMax + "\nLoves: " + (entry.love || u.Id == "santa" ? DB.LikeLabel(u.Love) : "???") + "\nHates: " + (entry.hate || u.Id == "santa" ? DB.LikeLabel(u.Hate) : "???") : "\nCannot be won over.") + (u.Soft ? "\nLeave it unharmed to win it over." : ""));
             }
@@ -231,22 +274,28 @@ namespace Sleigh
         HandVisual MakeHandVisual(Gift gift, bool drawing)
         {
             if (handViews.TryGetValue(gift.Uid, out var old)) return old;
-            int i = handViews.Count; float x = 326 + (i - (presentedHand.Count - 1) * .5f) * Mathf.Min(58, 420f / Mathf.Max(1, presentedHand.Count));
+            int i = handViews.Count; float x = HandX(i, presentedHand.Count);
             var r = Card(handRoot, gift, x - 33, 274, 1, battle); r.pivot = new Vector2(.5f, .5f);
-            var picture = r.Find("Festival card illustration");
-            var v = new HandVisual { gift = gift, root = r, illustration = picture ? picture.GetComponent<Image>() : null, x = drawing ? 30 : x, y = drawing ? 336 : 318, scale = drawing ? .15f : 1, drawing = drawing };
+            var v = new HandVisual { gift = gift, root = r, opacity = Ensure<CanvasGroup>(r), x = drawing ? 30 : x, y = drawing ? 336 : 310, scale = drawing ? .15f : 1, drawing = drawing,
+                playable = !gift.Def.flags.Contains("u") && gift.Cost <= battle.Energy };
             r.anchoredPosition = new Vector2(v.x, -v.y); r.localScale = Vector3.one * v.scale;
             var hot = Hot(r, 0, 0, 66, 88, () => SelectGift(battle.Hand.Find(g => g.Uid == gift.Uid) ?? gift));
-            hot.enter = () => { if (busy) return; hoveredCard = gift.Uid; ShowTip(gift.Name + "\n\n" + GiftTip(gift, battle)); sound.Play("cardHover", Mathf.Max(0, presentedHand.FindIndex(g => g.Uid == gift.Uid))); };
+            var cost = r.Find("Gift cost");
+            if (cost && cost.gameObject.activeSelf) v.cost = cost.GetComponent<PixelLabel>();
+            v.hit = (RectTransform)hot.transform;
+            v.hit.pivot = v.hit.anchorMin = v.hit.anchorMax = new Vector2(.5f, .5f);
+            hot.enter = () => { if (busy || modal || dragGhost || selectedGift != null) return; hoveredCard = gift.Uid; ShowTip(gift.Name + "\n\n" + GiftTip(gift, battle)); sound.Play("cardHover", Mathf.Max(0, presentedHand.FindIndex(g => g.Uid == gift.Uid))); };
             hot.exit = () => { if (hoveredCard == gift.Uid) hoveredCard = int.MinValue; HideTip(); };
             hot.beginDrag = e =>
             {
                 var g = battle.Hand.Find(c => c.Uid == gift.Uid); if (busy || modal || dragGhost || g == null || !battle.Playable(g)) return;
                 selectedGift = g; powerAim = false; potionAim = -1; HideTip(); sound.Play("pick");
-                dragPointer = e.pointerId;
-                var p = LocalPointer(e.position); dragGhost = Card(fx, g, p.x - 33, p.y - 44); var cg = PixelUI.Ensure<CanvasGroup>(dragGhost); cg.alpha = .92f; cg.blocksRaycasts = false;
+                dragPointer = e.pointerId; hoveredCard = int.MinValue;
+                dragGhost = Card(fx, g, 0, 0); dragGhost.pivot = new Vector2(.5f, .5f);
+                var cg = Ensure<CanvasGroup>(dragGhost); cg.alpha = .96f; cg.blocksRaycasts = false;
+                MoveDrag(LocalPointer(e.position));
             };
-            hot.drag = e => { if (dragGhost && e.pointerId == dragPointer && selectedGift?.Uid == gift.Uid) { var p = LocalPointer(e.position); dragGhost.anchoredPosition = new Vector2(p.x - 33, -p.y + 44); } };
+            hot.drag = e => { if (dragGhost && e.pointerId == dragPointer && selectedGift?.Uid == gift.Uid) MoveDrag(LocalPointer(e.position)); };
             hot.endDrag = e =>
             {
                 if (e.pointerId != dragPointer || selectedGift?.Uid != gift.Uid) return;
@@ -254,9 +303,29 @@ namespace Sleigh
                 if (dragGhost) { Release(dragGhost); dragGhost = null; }
                 if (busy || selectedGift == null || selectedGift.Uid != gift.Uid) return;
                 var p = LocalPointer(e.position); var target = TargetAt(p);
-                if (p.y < 252 && (selectedGift.Def.target != "e" || target != null)) PlayGift(selectedGift, target); else CancelAim();
+                if (InPlayArea(p) && (selectedGift.Def.target != "e" || target != null))
+                {
+                    droppedUid = selectedGift.Uid; dropOrigin = DragCenter(p);
+                    PlayGift(selectedGift, target);
+                }
+                else
+                {
+                    var home = DragCenter(p); v.x = home.x; v.y = home.y; v.scale = .78f;
+                    CancelAim();
+                }
             };
             handViews.Add(gift.Uid, v); handOrder.Add(v); return v;
+        }
+        static bool InPlayArea(Vector2 p) => p.x >= 0 && p.x <= 640 && p.y >= 45 && p.y < 252;
+        Vector2 DragCenter(Vector2 p) => selectedGift.Def.target == "e" && InPlayArea(p)
+            ? new Vector2(310, 230) : new Vector2(Mathf.Clamp(p.x, 32, 608), Mathf.Clamp(p.y, 60, 316));
+        void MoveDrag(Vector2 p)
+        {
+            dragPoint = p;
+            bool aiming = selectedGift.Def.target == "e" && InPlayArea(p);
+            Vector2 center = DragCenter(p);
+            dragGhost.anchoredPosition = new Vector2(center.x, -center.y);
+            dragGhost.localScale = Vector3.one * (aiming ? .65f : .93f);
         }
         void SelectGift(Gift gift)
         {
@@ -264,8 +333,7 @@ namespace Sleigh
             if (gift == null || busy || modal || !battle.Playable(gift)) { sound.Play("error"); if (!busy) Toast("Not enough Cheer, or this gift is ungiftable.", Red); return; }
             if (gift.Def.target != "e") { PlayGift(gift, null); return; }
             selectedGift = selectedGift == gift ? null : gift; powerAim = false; potionAim = -1; sound.Play("pick");
-            if (selectedGift != null) ShowTip(gift.Name + "\n\n" + GiftTip(gift, battle));
-            else HideTip();
+            HideTip();
         }
         Unit TargetAt(Vector2 point)
         {
@@ -283,6 +351,8 @@ namespace Sleigh
         {
             if (dragGhost) { Release(dragGhost); dragGhost = null; }
             dragPointer = int.MinValue;
+            if (aimStrip) aimStrip.gameObject.SetActive(false);
+            if (targetFrame) targetFrame.gameObject.SetActive(false);
             selectedGift = null; powerAim = false; potionAim = -1;
             hoveredCard = int.MinValue; hoveredUnit = null; previousAim = null; mapFling = 0;
             HideTip();
@@ -291,20 +361,20 @@ namespace Sleigh
         }
         void ClickUnit(Unit target)
         {
-            if (busy || dragGhost || target.Charmed || target.Dead || target.Pending) return;
+            if (busy || modal || dragGhost || target.Charmed || target.Dead || target.Pending) return;
             if (selectedGift != null) { PlayGift(selectedGift, target); return; }
             if (powerAim) { powerAim = false; if (battle.UsePower(target)) PlayBattleCues(); return; }
             if (potionAim >= 0) { int slot = potionAim; potionAim = -1; if (battle.UsePotion(slot, target)) PlayBattleCues(); return; }
             ShowItem(target.Name, battle.Intent(target) + "\n\n" + target.Def.lore + "\n\n" + (target.PipMax > 0 ? "Grumpy: " + target.Pips + "/" + target.PipMax + "\nGive it gifts it loves. Leave it unharmed once Softened." : "This enemy cannot be won over."), "intent_attack");
         }
         void PlayGift(Gift gift, Unit target)
-        { if (busy) return; HideTip(); if (!battle.Play(gift, target)) { sound.Play("error"); return; } selectedGift = null; hoveredUnit = null; hoveredCard = int.MinValue; PlayBattleCues(); }
+        { if (busy) return; HideTip(); if (!battle.Play(gift, target)) { droppedUid = int.MinValue; sound.Play("error"); return; } selectedGift = null; powerAim = false; potionAim = -1; hoveredUnit = null; hoveredCard = int.MinValue; PlayBattleCues(); }
         void CancelAim()
         { if (busy) return; ResetPointerInteraction(); sound.Play("whiff"); }
         void PressPower()
         {
-            if (busy || battle.Ended || !battle.PlayerPhase || battle.Power < 100) { sound.Play("error"); Toast("Still charging...", Muted); return; }
-            selectedGift = null; potionAim = -1;
+            if (busy || modal || dragGhost || battle.Ended || !battle.PlayerPhase || battle.Power < 100) { sound.Play("error"); Toast("Still charging...", Muted); return; }
+            selectedGift = null; potionAim = -1; HideTip(); hoveredCard = int.MinValue;
             if (run.character == "mrs") { powerAim = true; sound.Play("pick"); }
             else if (run.character == "rudolph") { if (battle.UsePower()) PlayBattleCues(); }
             else
@@ -317,8 +387,8 @@ namespace Sleigh
         }
         void RequestEndTurn()
         {
-            if (busy || modal || battle.Ended || !battle.PlayerPhase) return;
-            void end() { selectedGift = null; powerAim = false; potionAim = -1; comboCount = 0; battle.EndTurn(); PlayBattleCues(); }
+            if (busy || modal || dragGhost || battle.Ended || !battle.PlayerPhase) return;
+            void end() { ResetPointerInteraction(); comboCount = 0; battle.EndTurn(); PlayBattleCues(); }
             if (confirmEnd && battle.Energy > 0 && battle.Hand.Any(battle.Playable)) Confirm("You still have Cheer and gifts you can give. End your turn anyway?", end); else end();
         }
         void PlayBattleCues() { if (!busy && Application.isPlaying) StartCoroutine(AnimateBattle()); }
@@ -333,15 +403,61 @@ namespace Sleigh
                 displayedUnits[cue.unit] = cue.frame;
                 if (!cue.frame.Dead || actors.ContainsKey(cue.unit))
                 {
-                    var actor = AddActor(cue.unit); string oldId = actor.frame?.Id; actor.frame = cue.frame;
+                    var actor = AddActor(cue.unit);
+                    bool dirty = !actor.hud || !SameHud(actor.frame, cue.frame);
+                    string oldId = actor.frame?.Id; actor.frame = cue.frame;
                     if (oldId != cue.frame.Id && cue.kind != "transform") UpdateActorArt(actor);
-                    if (cue.kind != "death" && cue.kind != "charm" && cue.kind != "flee" && cue.kind != "transform") BuildUnitHud(actor);
+                    if (dirty && cue.kind != "death" && cue.kind != "charm" && cue.kind != "flee" && cue.kind != "transform") BuildUnitHud(actor);
                 }
             }
             UpdateBattleCounters();
         }
+        static bool SameHud(Unit a, Unit b)
+        {
+            if (a == null || b == null || a.Id != b.Id || a.Hp != b.Hp || a.MaxHp != b.MaxHp ||
+                a.Block != b.Block || a.Pips != b.Pips || a.PipMax != b.PipMax ||
+                a.Soft != b.Soft || a.SoftHit != b.SoftHit || a.Move != b.Move || a.Charmed != b.Charmed ||
+                a.SkipTurn != b.SkipTurn || a.Dead != b.Dead || a.Status.Count != b.Status.Count) return false;
+            foreach (var status in a.Status) if (b.S(status.Key) != status.Value) return false;
+            return true;
+        }
+
+        // A normal play leaves the other cards, top bar and controls intact. Rebind the
+        // complete view for changes to inventory, turn, power, buffs or card properties.
+        bool KeepHand(BattleCue[] cues)
+        {
+            if (controlsPower != battle.Power || controlsTurn != battle.Turn || handOrder.Count != battle.Hand.Count) return false;
+            bool played = false;
+            foreach (var cue in cues)
+            {
+                if (cue.kind == "gift") played = true;
+                if (cue.kind == "ready" || cue.kind == "transform" || cue.kind == "charm" ||
+                    cue.kind == "love" || cue.kind == "hate" || cue.kind == "spawn" ||
+                    cue.unit == battle.Player && (cue.kind == "buff" || cue.kind == "debuff" || cue.kind == "block" || cue.kind == "hit")) return false;
+            }
+            if (!played || doubleAtStart != battle.DoubleNext) return false;
+            for (int i = 0; i < handOrder.Count; i++)
+            {
+                var v = handOrder[i]; var g = battle.Hand[i];
+                if (v.gift.Uid != g.Uid || v.gift.Id != g.Id || v.gift.ToyPart != g.ToyPart ||
+                    v.gift.Upgrade != g.Upgrade || v.gift.Cost != g.Cost) return false;
+            }
+            foreach (var v in handOrder)
+            {
+                v.playable = !v.gift.Def.flags.Contains("u") && v.gift.Cost <= battle.Energy;
+                if (v.cost) v.cost.color = v.playable ? White : Pink;
+            }
+            return true;
+        }
+        bool doubleAtStart;
+
         void UpdateBattleCounters()
         {
+            if (energyOrb && orbLit != (viewEnergy > 0))
+            {
+                orbLit = viewEnergy > 0;
+                energyOrb.sprite = DB.Sprite("Icon", orbLit ? "orb" : "orb_empty");
+            }
             if (orbNumber) orbNumber.Set(viewEnergy + "/" + battle.MaxEnergy); if (drawNumber) drawNumber.Set(viewDraw.ToString());
             if (discardNumber) discardNumber.Set(viewDiscard.ToString()); if (consumedNumber) consumedNumber.Set("×" + viewConsumed);
             if (powerFill) powerFill.rectTransform.sizeDelta = new Vector2(viewPower * .86f, 3);
@@ -366,14 +482,29 @@ namespace Sleigh
                     sound.Play("draw"); if (cue.gift != null)
                     {
                         if (!presentedHand.Any(g => g.Uid == cue.gift.Uid)) presentedHand.Add(cue.gift);
-                        var card = MakeHandVisual(cue.gift, true); float targetX = 326 + (presentedHand.Count - 1) * 18;
-                        yield return Tween(.21f / speed, p => { card.x = Mathf.Lerp(30, targetX, EaseOut(p)); card.y = Mathf.Lerp(336, 307, EaseOut(p)); card.scale = Mathf.Lerp(.15f, 1, EaseOut(p)); }); card.drawing = false;
+                        var card = MakeHandVisual(cue.gift, !reduceMotion);
+                        if (!reduceMotion)
+                        {
+                            bool more = index + 1 < cues.Length && cues[index + 1].kind == "draw";
+                            var flight = StartCoroutine(DealCard(card, handOrder.Count - 1, .23f / speed));
+                            if (more) yield return Wait(.058f / speed);
+                            else yield return flight;
+                        }
                     }
                     continue;
                 }
                 if (cue.kind == "shuffle") { sound.Play("shuffle"); Burst(30, 336, Gold, 12); yield return Wait(.22f / speed); continue; }
                 if (cue.kind == "gift") { effectGift = cue.gift; comboCount++; sound.Play("play", comboCount - 1); if (comboNumber) comboNumber.Set(comboCount >= 2 ? "GIFT COMBO x" + comboCount : ""); yield return FlyPlayedGift(cue); continue; }
-                if (cue.kind == "handDiscard" || cue.kind == "melt") { if (cue.gift != null) yield return DiscardHandVisual(cue.gift, cue.kind == "melt"); continue; }
+                if (cue.kind == "handDiscard" || cue.kind == "melt")
+                {
+                    if (cue.gift != null)
+                    {
+                        var discard = StartCoroutine(DiscardHandVisual(cue.gift, cue.kind == "melt"));
+                        if (index + 1 < cues.Length && cues[index + 1].kind == "handDiscard") yield return Wait(.042f);
+                        else yield return discard;
+                    }
+                    continue;
+                }
                 if (cue.kind == "discard" || cue.kind == "addDiscard") { Pulse(discardNumber?.rectTransform); continue; }
                 if (cue.kind == "consume") { Floating(cue.unit, "CONSUMED", Muted, .75f); continue; }
                 if (cue.kind == "powerGift") { Burst(150, 196, Gold, 24, true); continue; }
@@ -392,8 +523,22 @@ namespace Sleigh
                     float direction = cue.frame.IsPlayer || cue.frame.Charmed ? 1 : -1;
                     if (a != null && !reduceMotion)
                     {
-                        if (!cue.frame.IsPlayer) { sound.Play("windup"); yield return Tween(.12f / speed, p => { a.offsetX = -direction * 8 * p; a.sx = 1 - .12f * p; a.sy = 1 + .12f * p; }); }
-                        yield return Tween(.08f / speed, p => { a.offsetX = Mathf.Lerp(-direction * 5, direction * (cue.frame.IsPlayer ? 16 : 22), EaseOut(p)); a.sx = 1.15f; a.sy = .9f; });
+                        bool player = cue.frame.IsPlayer;
+                        if (!player) sound.Play("windup");
+                        yield return Tween((player ? .063f : .135f) / speed, p =>
+                        {
+                            a.offsetX = -direction * 9 * p; a.tilt = direction * 6 * p;
+                            a.sx = 1 + .11f * p; a.sy = 1 - .13f * p;
+                        });
+                        Burst(a.x - direction * 12, 222, Hex(0xffb360), 5, true);
+                        yield return Tween(.085f / speed, p =>
+                        {
+                            float t = EaseOut(p);
+                            a.offsetX = direction * Mathf.Lerp(-9, player ? 29 : 25, t);
+                            a.offsetY = -Mathf.Sin(p * Mathf.PI) * 6;
+                            a.sx = Mathf.Lerp(1.11f, 1.04f, t); a.sy = Mathf.Lerp(.87f, 1.05f, t);
+                            a.tilt = direction * Mathf.Lerp(6, -9, t);
+                        });
                     }
                     FestivalFlight(impactStyle, cue.unit, cue.target);
                     if (!reduceMotion) yield return Wait(.12f);
@@ -404,7 +549,8 @@ namespace Sleigh
                     var hitStyle = cue.kind == "blocked" ? FestivalBattleEffects.Style.Guard : attackPending ? impactStyle : FestivalBattleEffects.Style.Firecracker;
                     FestivalEffect(hitStyle, cue.unit, .85f + Mathf.Min(25, cue.n) * .02f);
                     attackPending = false;
-                    bool large = cue.n >= 15; sound.Play(cue.kind == "blocked" ? "blockHit" : cue.n > 0 ? "hit" : "whiff", cue.n);
+                    bool finishing = cue.kind == "hit" && cue.frame.Hp <= 0;
+                    bool large = cue.n >= 15 || finishing; sound.Play(cue.kind == "blocked" ? "blockHit" : cue.n > 0 ? "hit" : "whiff", cue.n);
                     if (cue.kind == "hit" && cue.n > 0)
                     {
                         if (hitStyle == FestivalBattleEffects.Style.Firecracker) sound.Play("firecracker");
@@ -412,26 +558,32 @@ namespace Sleigh
                         else if (hitStyle == FestivalBattleEffects.Style.Frost) sound.Play("clink");
                     }
                     if (large) sound.Play("crit");
-                    Floating(cue.unit, cue.kind == "blocked" ? "BLOCKED" : cue.n.ToString(), cue.frame.IsPlayer ? Red : White, large ? 1.5f : 1);
+                    if (!string.IsNullOrEmpty(cue.text)) Floating(cue.unit, cue.text, Ice, 1.08f);
+                    if (cue.kind == "hit") Floating(cue.unit, cue.n.ToString(), cue.frame.IsPlayer ? Pink : large ? Gold : White, large ? 2.1f : 1.65f);
                     if (a != null)
                     {
                         Burst(a.x, 226 - a.Height * .55f, FestivalBattleEffects.Ink(hitStyle), 6 + Mathf.Min(14, cue.n));
                         // Present contact on this frame, before the impact hold.
-                        if (!reduceMotion && cue.n > 0) { a.flash = 1; a.sx = 1.12f; a.sy = .9f; }
+                        if (!reduceMotion && cue.n > 0) { a.flash = .83f; a.sx = 1.12f; a.sy = .9f; a.tilt = cue.frame.IsPlayer ? 8 : -8; }
                     }
-                    stage.Impact(cue.kind == "blocked" ? 1.5f : Mathf.Min(9, 1.5f + cue.n * .3f), large ? .05f : .012f);
-                    if (large) stage.Flash(White, .18f, .15f); if (cue.frame.IsPlayer && cue.n > 0) stage.Flash(Hex(0xff2020), .22f, .3f);
-                    if (!reduceMotion && cue.n > 0) { hitPause = large ? .09f : .035f; yield return Wait(hitPause / speed); hitPause = 0; }
+                    stage.Impact(cue.kind == "blocked" ? 1.5f : Mathf.Min(9, 1.5f + cue.n * .3f), large ? .05f : .012f, cue.frame.IsPlayer ? -1 : 1);
+                    if (large) stage.Flash(Gold, .13f, .15f); if (cue.frame.IsPlayer && cue.n > 0) stage.Flash(Hex(0xff2020), .22f, .3f);
+                    if (!reduceMotion && cue.n > 0) { hitPause = finishing ? .095f : large ? .072f : .036f; yield return Wait(hitPause / speed); hitPause = 0; }
                     if (a != null)
                     {
                         float recoil = (cue.frame.IsPlayer ? -1 : 1) * Mathf.Min(18, 5 + cue.n * .6f), startLunge = lunging?.offsetX ?? 0;
-                        yield return Tween(.16f / speed, p =>
-                        { a.flash = (1 - p) * (cue.n > 0 ? 1 : 0); a.offsetX = recoil * (1 - EaseOut(p)); a.sx = 1 + .15f * (1 - p); a.sy = 1 - .12f * (1 - p);
+                        float lean = lunging?.tilt ?? 0;
+                        yield return Tween((large ? .205f : .145f) / speed, p =>
+                        {
+                            a.flash = Mathf.Max(0, 1 - p * 2.6f) * (cue.n > 0 ? .83f : 0);
+                            a.tilt = (cue.frame.IsPlayer ? 8 : -8) * (1 - BackOut(p));
+                            a.offsetY = -Mathf.Sin(p * Mathf.PI) * (large ? 9 : 3);
+                            a.offsetX = recoil * (1 - BackOut(p)); a.sx = 1 + .15f * (1 - p); a.sy = 1 - .12f * (1 - p);
                             if (assistingGuest) assistingGuest.rectTransform.anchoredPosition = new Vector2(guestHomeX + guestKick * (1 - EaseOut(p)), -226);
-                            if (lunging != null && lunging != a) { lunging.offsetX = startLunge * (1 - EaseOut(p)); lunging.sx = Mathf.Lerp(1.15f, 1, p); lunging.sy = Mathf.Lerp(.9f, 1, p); } });
-                        a.flash = 0; a.offsetX = 0; a.sx = a.sy = 1;
+                            if (lunging != null && lunging != a) { lunging.offsetX = startLunge * (1 - EaseOut(p)); lunging.tilt = lean * (1 - EaseOut(p)); lunging.sx = Mathf.Lerp(1.04f, 1, p); lunging.sy = Mathf.Lerp(1.05f, 1, p); } });
+                        a.flash = a.tilt = a.offsetX = a.offsetY = 0; a.sx = a.sy = 1;
                     }
-                    if (lunging != null) { lunging.offsetX = 0; lunging.sx = lunging.sy = 1; lunging = null; }
+                    if (lunging != null) { lunging.offsetX = lunging.offsetY = lunging.tilt = 0; lunging.sx = lunging.sy = 1; lunging = null; }
                     guestKick = 0;
                     continue;
                 }
@@ -439,7 +591,18 @@ namespace Sleigh
                 {
                     sound.Play("death"); if (a != null)
                     { if (a.hud) a.hud.gameObject.SetActive(false); Burst(a.x, 226 - a.Height / 2, White, 24); stage.Impact(3, .03f);
-                        yield return Tween(.3f / speed, p => { a.flash = Mathf.Clamp01(p * 3); a.alpha = 1 - p; a.sx = a.sy = 1 - p * .6f; }); a.hidden = true; Release(a.root); actors.Remove(cue.unit); }
+                        if (!reduceMotion)
+                        {
+                            FestivalEffect(FestivalBattleEffects.Style.Firecracker, cue.unit, 1.36f);
+                            Burst(a.x, 220, Gold, 27, true);
+                        }
+                        yield return Tween(.38f / speed, p =>
+                        {
+                            a.flash = Mathf.Clamp01(p * 3); a.alpha = Mathf.Clamp01(1.35f - p * 1.5f);
+                            a.offsetY = -EaseOut(p) * 25; a.tilt = p * -13;
+                            a.sx = Mathf.Max(.05f, 1 - p * p); a.sy = 1 + .12f * Mathf.Sin(p * Mathf.PI);
+                        });
+                        a.hidden = true; Release(a.shadow); Release(a.root); actors.Remove(cue.unit); }
                     continue;
                 }
                 if (cue.kind == "charm")
@@ -460,7 +623,7 @@ namespace Sleigh
                 if (cue.kind == "friend" || cue.kind == "zodiac") { if (cue.kind == "zodiac") sound.Play("zodiac"); yield return Guest(cue.text, DB.Enemies[cue.text].name + (cue.kind == "zodiac" ? "·拜年助阵" : "")); continue; }
                 if (cue.kind == "guestExit") { yield return GuestExit(); continue; }
                 if (cue.kind == "flee")
-                { sound.Play("whoosh"); Floating(cue.unit, cue.text, Muted); if (a != null) { float x = a.x; yield return Tween(.5f / speed, p => a.x = Mathf.Lerp(x, cue.frame.IsPlayer ? -80 : 720, p * p)); Release(a.root); actors.Remove(cue.unit); } continue; }
+                { sound.Play("whoosh"); Floating(cue.unit, cue.text, Muted); if (a != null) { float x = a.x; yield return Tween(.5f / speed, p => a.x = Mathf.Lerp(x, cue.frame.IsPlayer ? -80 : 720, p * p)); Release(a.shadow); Release(a.root); actors.Remove(cue.unit); } continue; }
                 if (cue.kind == "victory" || cue.kind == "defeat")
                 {
                     sound.Music(null); sound.Play(cue.kind);
@@ -494,34 +657,75 @@ namespace Sleigh
             if (barrier) Release(barrier); busy = false; usingVisualNumbers = false; hoveredCard = int.MinValue;
             if (ScreenName != "Combat") yield break;
             if (battle.Ended) { if (battle.Escaped) FinishNode(); else if (!battle.Won) ShowEnding(false); else if (battle.Kind == "boss") ShowEnding(true); else ShowReward(); }
-            else { displayedUnits.Clear(); foreach (var u in new[] { battle.Player }.Concat(battle.Units)) displayedUnits[u] = u.Snapshot(); RefreshBattleUI(); }
+            else
+            {
+                displayedUnits.Clear();
+                bool keep = KeepHand(cues);
+                foreach (var pair in actors)
+                {
+                    var frame = pair.Key.Snapshot();
+                    displayedUnits[pair.Key] = frame;
+                    if (keep && !SameHud(pair.Value.frame, frame)) BuildUnitHud(pair.Value);
+                    else pair.Value.frame = frame;
+                }
+                if (!keep) RefreshBattleUI();
+            }
+        }
+        IEnumerator DealCard(HandVisual card, int index, float duration)
+        {
+            yield return Tween(duration, p =>
+            {
+                float t = EaseOut(p);
+                card.x = Mathf.Lerp(30, HandX(index, handOrder.Count), t);
+                card.y = Mathf.Lerp(336, 310, t) - 38 * Mathf.Sin(Mathf.PI * p);
+                card.rotation = 34 * (1 - t); card.scale = .2f + .77f * BackOut(p);
+            });
+            card.drawing = false;
         }
         IEnumerator FlyPlayedGift(BattleCue cue)
         {
             var gift = cue.gift; if (gift == null) yield break;
             Vector2 start = new Vector2(326, 280);
             if (handViews.TryGetValue(gift.Uid, out var hand)) { start = new Vector2(hand.x, hand.y); RemoveHandVisual(gift.Uid); }
+            if (droppedUid == gift.Uid) { start = dropOrigin; droppedUid = int.MinValue; }
             var card = Card(fx, gift, start.x - 33, start.y - 44); card.pivot = new Vector2(.5f, .5f); var group = PixelUI.Ensure<CanvasGroup>(card);
             float x = cue.targetFrame != null ? Mathf.Clamp((cue.targetFrame.X + 150) / 2 + 30, 140, 520) : 320, y = cue.targetFrame != null ? 226 - (actors.TryGetValue(cue.target, out var target) ? target.Height : 80) / 2 - 40 : 180;
-            yield return Tween(.14f, p => { card.anchoredPosition = new Vector2(Mathf.Lerp(start.x, x, EaseOut(p)), -Mathf.Lerp(start.y, y, EaseOut(p))); card.localScale = Vector3.one * Mathf.Lerp(1, 1.1f, p); });
+            if (reduceMotion) card.anchoredPosition = new Vector2(x, -y);
+            else yield return Tween(.14f, p =>
+            {
+                float t = EaseOut(p);
+                card.anchoredPosition = new Vector2(Mathf.Lerp(start.x, x, t), -Mathf.Lerp(start.y, y, t) + Mathf.Sin(p * Mathf.PI) * 12);
+                card.localScale = Vector3.one * Mathf.Lerp(.9f, 1.08f, t);
+            });
             sound.Play("unwrap");
             var style = FestivalBattleEffects.ForGift(gift.Id, gift.Def.type);
             if (gift.Def.type != "atk" && gift.Def.target != "e" && style != FestivalBattleEffects.Style.Guard
                 && style != FestivalBattleEffects.Style.Heal && style != FestivalBattleEffects.Style.Summon)
                 FestivalEffect(style, battle.Player);
             Burst(x, y, FestivalBattleEffects.Ink(style), 10);
+            // The tear continues behind the attack. Do not serialize the entire effect with the windup.
+            StartCoroutine(FinishGift(card, group));
+            yield return Wait(reduceMotion ? .045f : .09f);
+        }
+        IEnumerator FinishGift(RectTransform card, CanvasGroup group)
+        {
             var surface = card.GetComponent<CardSurfaceEffects>();
             if (reduceMotion || !surface)
                 yield return Tween(.14f, p => group.alpha = 1 - p);
             else
-                yield return Tween(.6f, p => surface.SetDissolve(p));
+                yield return Tween(.275f, p => surface.SetDissolve(p));
             Release(card);
         }
         IEnumerator DiscardHandVisual(Gift gift, bool melt)
         {
             if (!handViews.TryGetValue(gift.Uid, out var visual)) yield break;
             visual.drawing = true; var start = new Vector2(visual.x, visual.y); sound.Play("draw");
-            yield return Tween(.14f, p => { visual.x = Mathf.Lerp(start.x, melt ? start.x : 610, p * p); visual.y = Mathf.Lerp(start.y, melt ? start.y - 30 : 336, p); visual.scale = Mathf.Lerp(1, .15f, p); visual.rotation = p * 140; });
+            if (!reduceMotion) yield return Tween(.185f, p =>
+            {
+                visual.x = Mathf.Lerp(start.x, melt ? start.x : 610, p * p);
+                visual.y = Mathf.Lerp(start.y, melt ? start.y - 30 : 336, p) - Mathf.Sin(p * Mathf.PI) * 28;
+                visual.scale = Mathf.Lerp(1, .15f, p); visual.rotation = -p * 60;
+            });
             if (melt) Burst(start.x, start.y, Hex(0x777788), 10); RemoveHandVisual(gift.Uid);
         }
         void RemoveHandVisual(int uid)
@@ -573,9 +777,38 @@ namespace Sleigh
         void Floating(Unit unit, string text, Color tint, float scale = 1)
         {
             if (!Application.isPlaying) return;
-            float x = unit != null && actors.TryGetValue(unit, out var actor) ? actor.x : 320;
-            float h = unit != null && actors.TryGetValue(unit, out var a) ? a.Height : 70;
-            var label = Label(fx, Mathf.Clamp(x - 100, 4, 436), 226 - h * .6f - 18, 200, text, scale, tint, 1, true); StartCoroutine(FloatAndDestroy(label.rectTransform, .95f, 24));
+            ActorVisual actor = null;
+            if (unit != null) actors.TryGetValue(unit, out actor);
+            int lane = 0;
+            if (actor != null)
+            {
+                actor.floatLane = Time.unscaledTime < actor.nextFloat ? (actor.floatLane + 1) % 3 : 0;
+                lane = actor.floatLane; actor.nextFloat = Time.unscaledTime + .51f;
+            }
+            float x = Mathf.Clamp((actor?.x ?? 320) + (lane == 1 ? -21 : lane == 2 ? 21 : 0), 90, 550);
+            float y = 226 - (actor?.Height ?? 70) * .66f - 8 + lane * 17;
+            var label = Label(fx, x, y, 178, text, scale, tint, 1, true);
+            label.rectTransform.pivot = new Vector2(.5f, .8f);
+            label.outlined = scale >= 1;
+            StartCoroutine(Rise(label.rectTransform, x, y, scale >= 1.5f));
+        }
+        IEnumerator Rise(RectTransform label, float x, float y, bool damage)
+        {
+            var slot = label.GetComponent<PixelPoolElement>(); int generation = slot.generation;
+            var group = Ensure<CanvasGroup>(label);
+            float duration = damage ? .76f : .93f;
+            for (float t = 0; t < 1; t += Time.unscaledDeltaTime / duration)
+            {
+                if (!label || slot.generation != generation) yield break;
+                if (!reduceMotion)
+                {
+                    label.localScale = Vector3.one * (.8f + .2f * EaseOut(Mathf.Min(t * 8, 1)) + (damage ? .36f : .16f) * Mathf.Sin(Mathf.Min(1, t * 4) * Mathf.PI));
+                    label.anchoredPosition = new Vector2(x, -y + 26 * EaseOut(t));
+                }
+                group.alpha = Mathf.Clamp01((1 - t) * 3);
+                yield return null;
+            }
+            if (label && slot.generation == generation) Release(label);
         }
         void Burst(float x, float y, Color tint, int count, bool up = false)
         { if (!reduceMotion && Application.isPlaying) stage.particles.Burst(new Vector2(x, y), count, tint, 140, up ? -70 : 220, .65f, up, !up); }

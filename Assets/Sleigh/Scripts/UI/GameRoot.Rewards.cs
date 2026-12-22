@@ -24,10 +24,17 @@ namespace Sleigh
             if (rewardFriends.Length == 0 && (elite || run.Random() < .5))
             { var parts = DB.All.parts.Where(x => elite || x.rarity < 3).Select(x => x.id).ToList(); run.Shuffle(parts); rewardParts = parts.Take(3).ToArray(); }
             rewardGifts = run.GiftChoices(elite, run.Has("wishlist") ? 4 : 3); RenderReward();
+            if (!reduceMotion && Application.isPlaying) stage.particles.Confetti(new Vector2(320, 66), 45);
         }
         void RenderReward()
         {
-            NewScreen("Reward"); TiledBackground(); Hud(); var p = PanelBox(ui, 170, 56, 300, 258, Gold);
+            NewScreen("Reward"); TiledBackground(); Hud();
+            int rows = 1 + (rewardPotion != null ? 1 : 0) + (rewardRelic != null ? 1 : 0)
+                + (rewardParts != null ? 1 : 0) + 1;
+            float height = 95 + 33 * rows;
+            var p = PanelBox(ui, 170, Mathf.Round(192 - height / 2), 300, height, Gold);
+            var mascot = Sprite(world, "Claus", DB.CharacterArt(run.character), 118, 288, 1.16f);
+            SleighMotion.Add(mascot.rectTransform, SleighMotion.Style.Pulse, .02f, 2.8f);
             Label(p, 12, 10, 276, battle.Kind == "elite" ? "ELITE SPOILS" : "SPOILS OF THE NIGHT", .9f, Gold, 1);
             int y = 39;
             void row(string key, string text, Action action, string icon)
@@ -45,7 +52,12 @@ namespace Sleigh
             }, "heart");
             if (rewardParts != null) row("part", "CHOOSE A TOY PART", () => ChooseParts(rewardParts, part => InstallPart(part, () => { rewardsClaimed.Add("part"); RenderReward(); })), "part_" + rewardParts[0]);
             if (rewardFriends.Length == 0) row("gift", "CHOOSE A GIFT", () => ChooseGifts(rewardGifts, "CHOOSE A GIFT", id => { run.AddGift(id); rewardsClaimed.Add("gift"); RenderReward(); }), "gift");
-            Button(p, 50, 224, 200, 24, "LEAVE A GIFT >", ShowLeave, Hex(0x1c5a3a));
+            Rect(p, 24, y + 2, 252, 1, Hex(0x884343));
+            Button(p, 50, y + 14, 200, 27, "LEAVE A GIFT >", () =>
+            {
+                if (rewardsClaimed.Count < rows) Confirm("还有未领取的战利品，确定离开？", ShowLeave);
+                else ShowLeave();
+            }, Hex(0x1c5a3a));
         }
         void ShowLeave()
         {

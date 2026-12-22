@@ -8,6 +8,8 @@ namespace Sleigh
     public class PixelLabel : MaskableGraphic
     {
         public string text=""; public float fontScale=1; public int align; public bool shadow=true,wrap;
+        [System.NonSerialized] public bool outlined;
+        [System.NonSerialized] public float lineGap;
         List<string> cachedLines;
         string cachedText;
         float cachedWidth,cachedScale;
@@ -57,12 +59,20 @@ namespace Sleigh
                     if(c!=' ')
                     {
                         var uv=ChinesePixelFont.UV(c);
+                        if(outlined)
+                        {
+                            Color ink=new Color(.11f,.045f,.10f,color.a);
+                            Quad(vh,x-scale,top,scale*16,uv,ink);
+                            Quad(vh,x+scale,top,scale*16,uv,ink);
+                            Quad(vh,x,top+scale,scale*16,uv,ink);
+                            Quad(vh,x,top-scale,scale*16,uv,ink);
+                        }
                         if(shadow) Quad(vh,x+scale,top-scale,scale*16,uv,new Color(.015f,.015f,.035f,color.a*.9f));
                         Quad(vh,x,top,scale*16,uv,color);
                     }
                     x+=CharWidth(c)*scale;
                 }
-                top-=12*fontScale;
+                top-=12*fontScale+lineGap;
             }
         }
         static void Quad(VertexHelper vh,float x,float top,float size,Rect uv,Color c)

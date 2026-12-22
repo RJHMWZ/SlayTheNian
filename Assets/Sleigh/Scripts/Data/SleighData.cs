@@ -60,7 +60,7 @@ namespace Sleigh
             Parts = All.parts.ToDictionary(x => x.id); Events = All.events.ToDictionary(x => x.id);
             Art = JsonUtility.FromJson<ArtBundle>(Resources.Load<TextAsset>("Sleigh/ArtIndex").text).frames
                 .GroupBy(x => x.type + "/" + x.anim).ToDictionary(x => x.Key, x => x.OrderBy(y => y.frame).ToArray());
-            foreach (string catalog in new[] { "Sleigh/FestivalHudArt", "Sleigh/FestivalMapArt" })
+            foreach (string catalog in new[] { "Sleigh/FestivalHudArt", "Sleigh/FestivalMapArt", "Sleigh/FestivalInk" })
             {
                 var festival = Resources.Load<TextAsset>(catalog);
                 if (festival)
@@ -171,8 +171,8 @@ namespace Sleigh
         {
             if (data == null) data = JsonUtility.FromJson<LedgerData>(PlayerPrefs.GetString("Sleigh.Ledger", "{}")) ?? new LedgerData();
             if (data.entries == null) data.entries = new List<LedgerEntry>();
-            var e = data.entries.Find(x => x.id == id);
-            if (e == null) { e = new LedgerEntry { id = id }; data.entries.Add(e); }
+            foreach (var entry in data.entries) if (entry.id == id) return entry;
+            var e = new LedgerEntry { id = id }; data.entries.Add(e);
             return e;
         }
         public static void Note(string id, string kind)

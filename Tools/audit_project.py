@@ -62,7 +62,7 @@ def audit(baseline=None, moves=None):
         if len(paths) > 1 and {p.suffix for p in paths} != {".png", ".json"}:
             errors.append("Ambiguous resource key: " + key)
     frame_count = 0
-    for name in ("ArtIndex", "FestivalHudArt", "FestivalMapArt"):
+    for name in ("ArtIndex", "FestivalHudArt", "FestivalMapArt", "FestivalInk"):
         path = ROOT / "Assets/Sleigh/Resources/Sleigh" / (name + ".json")
         for frame in json.loads(path.read_text(encoding="utf-8"))["frames"]:
             frame_count += 1

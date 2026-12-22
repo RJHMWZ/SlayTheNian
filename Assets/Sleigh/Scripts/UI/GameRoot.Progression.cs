@@ -40,18 +40,30 @@ namespace Sleigh
                 poem.AddRange(new[] { "And kids heard them say as they flew out of sight:", "\"Merry Christmas to all! Have a jolly good night!\"" });
                 PlayPoem(new[] { poem.ToArray() }, () => ShowEnding(true, true)); return;
             }
-            Label(ui, 30, 51, 580, victory ? run.secret ? "A TRULY NICE CHRISTMAS!" : "MERRY CHRISTMAS!" : "GAME HO-HO-HOVER!", 1.6f, victory ? Gold : Pink, 1);
-            Sprite(world, "Claus", DB.CharacterArt(run.character), 160, 280, 1.5f);
+            if (!victory) Rect(bg, 0, 0, 640, 360, Hex(0x1f1031, .48f));
+            FestivalInlay.Draw(ui, FestivalInlay.Style.Badge, 160, 31, 320, 40, Hex(0x271526));
+            Label(ui, 30, 40, 580, victory ? run.secret ? "A TRULY NICE CHRISTMAS!" : "MERRY CHRISTMAS!" : "GAME HO-HO-HOVER!", 1.6f, victory ? Gold : Pink, 1);
+            float heroX = victory ? 134 : 165;
+            FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, heroX - 66, 273, 132, 16, Hex(0x271320, .52f));
+            var hero = Sprite(world, "Claus", DB.CharacterArt(run.character), heroX, 280, 1.48f);
+            SleighMotion.Add(hero.rectTransform, SleighMotion.Style.Pulse, .014f, victory ? 2 : 1);
             if (victory)
             {
                 int unlocked = Mathf.Min(10, run.advent + 1); if (!IsBaking) PlayerPrefs.SetInt("Sleigh.Advent", Mathf.Max(PlayerPrefs.GetInt("Sleigh.Advent", 0), unlocked));
-                Sprite(world, "Enemy", "santa", 475, 280, 1.3f);
-                Label(ui, 90, 101, 460, run.secret ? "The list is torn. Every friend you were kind to\ncame to help. Santa remembers who he is." : "The coal falls away. Santa is himself again.\nChristmas Day is safe.", .85f, White, 1, true);
-                Label(ui, 190, 165, 260, "Spirit: " + run.spirit + " / " + run.SpiritName + "\nGifts left: " + run.stats.left + "\nWishes granted: " + run.stats.wishes + "\nDefeated: " + run.stats.kills + "\nBefriended: " + run.stats.charmed + "\nAdvent " + unlocked + " unlocked!", .85f, Gold, 1);
+                FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, 450, 273, 132, 16, Hex(0x271320, .52f));
+                Sprite(world, "Enemy", "santa", 516, 280, 1.28f);
+                FestivalInlay.Draw(ui, FestivalInlay.Style.Badge, 112, 81, 416, 44, Hex(0x251528, .95f));
+                PanelBox(ui, 214, 142, 212, 130, Gold);
+                Label(ui, 118, 92, 404, run.secret ? "The list is torn. Every friend you were kind to\ncame to help. Santa remembers who he is." : "The coal falls away. Santa is himself again.\nChristmas Day is safe.", .85f, White, 1, true).lineGap = 3;
+                Label(ui, 225, 157, 190, "Spirit: " + run.spirit + " / " + run.SpiritName + "\nGifts left: " + run.stats.left + "\nWishes granted: " + run.stats.wishes + "\nDefeated: " + run.stats.kills + "\nBefriended: " + run.stats.charmed + "\nAdvent " + unlocked + " unlocked!", 1, Gold, 1).lineGap = 6;
             }
-            else Label(ui, 170, 130, 300, "Nights survived: " + run.night + " of 24\nMonsters defeated: " + run.stats.kills + "\nGifts left for children: " + run.stats.left + "\nSpirit given: " + run.stats.joy, 1, White, 1, true);
+            else
+            {
+                PanelBox(ui, 260, 109, 234, 127, Pink);
+                Label(ui, 275, 135, 204, "Nights survived: " + run.night + " of 24\nMonsters defeated: " + run.stats.kills + "\nGifts left for children: " + run.stats.left + "\nSpirit given: " + run.stats.joy, 1, White, 1, true).lineGap = 9;
+            }
             if (victory) Button(ui, 240, 315, 160, 25, "THE END", ShowTitle, Hex(0x1c5a3a));
-            else { Button(ui, 150, 280, 160, 24, "TRY AGAIN", ShowCharacters, Hex(0x8e1d2b)); Button(ui, 330, 280, 160, 24, "TITLE", ShowTitle); }
+            else { Button(ui, 150, 308, 160, 24, "TRY AGAIN", ShowCharacters, Hex(0x8e1d2b)); Button(ui, 330, 308, 160, 24, "TITLE", ShowTitle); }
         }
     }
 }

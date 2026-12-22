@@ -9,34 +9,47 @@ namespace Sleigh
 {
     public partial class GameRoot
     {
+        GameObject giftPrefab;
+        static Color CardInk(string type)
+        {
+            switch (type)
+            {
+                case "atk": return Hex(0xb92c36);
+                case "skl": return Hex(0x176558);
+                case "friend": return Hex(0x9a405f);
+                case "pow": return Hex(0xad591d);
+                default: return Hex(0x533068);
+            }
+        }
         RectTransform Card(Transform parent, Gift g, float x, float y, float scale = 1, Battle preview = null)
         {
-            var prefab = Resources.Load<GameObject>("Sleigh/Prefabs/GiftView");
-            var r = Acquire(parent, "Card", "Gift", x, y, 66, 88, prefab);
+            if (!giftPrefab) giftPrefab = Resources.Load<GameObject>("Sleigh/Prefabs/GiftView");
+            var r = Acquire(parent, "Card", "Gift", x, y, 66, 88, giftPrefab);
             r.name = "Gift " + g.Uid + ": " + g.Name; r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0, 1); r.anchoredPosition = new Vector2(x, -y); r.localScale = Vector3.one * scale;
             string art = g.Def.type == "friend" ? g.Def.enemy : g.Id;
             if (DB.Frame("Gift", art) == null) art = g.Def.type;
-            if (prefab) { var body = r.GetComponent<Image>(); body.sprite = DB.Sprite("CardFrame", g.Def.type); body.color = Color.white; body.raycastTarget = false; }
-            else Sprite(r, "CardFrame", g.Def.type, 0, 0, 1, false, 66, 88);
+            var body = r.GetComponent<Image>();
+            if (body) { body.color = Color.clear; body.raycastTarget = false; }
+            bool priced = !g.Def.flags.Contains("u");
+            FestivalInlay.Draw(r, FestivalInlay.Style.Gift, 0, 0, 66, 88, CardInk(g.Def.type), priced ? g.Def.rarity : 9, g.Upgrade);
             Image illustration;
             if (g.Def.type == "friend")
             {
                 var f = DB.Frame("Enemy", art);
-                illustration = Sprite(r, "Enemy", art, 33, 66, Mathf.Min(42f / f.width, 44f / f.height));
+                illustration = Sprite(r, "Enemy", art, 33, 64, Mathf.Min(44f / f.width, 42f / f.height));
             }
-            else illustration = Sprite(r, "Gift", art, 12, 24, 1, false, 42, 42);
+            else illustration = Sprite(r, "Gift", art, 13, 23, 1, false, 40, 40);
             if (illustration) illustration.name = "Festival card illustration";
-            Label(r, 3, 3, 60, g.Name, .75f, g.Upgrade ? Hex(0xc8ffb0) : White, 1, true);
-            if (!g.Def.flags.Contains("u"))
-            { Sprite(r, "Icon", "cost", 4, 4); Label(r, -3, -2, 14, g.Cost.ToString(), .8f, preview != null && g.Cost > preview.Energy ? Red : White, 1); }
+            Label(r, priced ? 14 : 3, 7, priced ? 48 : 60, g.Name, .8f, g.Upgrade ? Hex(0xc8ffb0) : White, 1);
+            if (priced) Label(r, 0, 1, 13, g.Cost.ToString(), 1, preview != null && g.Cost > preview.Energy ? Pink : White, 1).name = "Gift cost";
             var values = g.Values(); string stat; string icon = null;
             if (values.TryGetValue("d", out int d)) { stat = (preview != null ? preview.DamageCalc(preview.Player, null, d) : d).ToString(); icon = "sword"; if (g.Id == "baubles" || g.Id == "stampede") stat += "×3"; }
             else if (values.TryGetValue("b", out int b)) { stat = (preview != null ? preview.BlockCalc(preview.Player, b) : b).ToString(); icon = "shield"; }
             else if (g.Id == "bellybump") { stat = preview != null ? preview.DamageCalc(preview.Player, null, preview.Player.Block).ToString() : "护甲"; icon = "sword"; }
             else stat = DB.TypeName(g.Def.type).ToUpperInvariant();
-            if (icon != null) Sprite(r, "Icon", icon, 20, 76);
-            Label(r, icon != null ? 29 : 1, 71, icon != null ? 34 : 64, stat, 1, White, icon != null ? 0 : 1);
-            if (!string.IsNullOrEmpty(g.ToyPart)) Sprite(r, "Icon", "part_" + g.ToyPart, 62, 4);
+            if (icon != null) Sprite(r, "Icon", icon, 22, 77);
+            Label(r, icon != null ? 31 : 1, 71, icon != null ? 34 : 64, stat, 1, White, icon != null ? 0 : 1);
+            if (!string.IsNullOrEmpty(g.ToyPart)) Sprite(r, "Icon", "part_" + g.ToyPart, 60, 21);
             if (Application.isPlaying && !IsBaking)
                 PixelUI.Ensure<CardSurfaceEffects>(r).Configure(g.Uid, reduceMotion);
             return r;
@@ -84,8 +97,8 @@ namespace Sleigh
             for (int i = 0; i < ids.Length; i++)
             {
                 string id = ids[i]; var g = new Gift { Id = id, Uid = -1 }; float x = 320 - (ids.Length - 1) * spacing * .5f - 33 + i * spacing;
-                var c = Card(m, g, x, 130); var h = Hot(c, 0, 0, 66, 88, () => { CloseModal(); pick(id); }); BindTip(h, g.Name, GiftTip(g));
-                Label(m, x - 8, 230, 82, g.Name, .7f, Gold, 1, true);
+                var c = Card(m, g, x, 106); Appear(c, .05f * i, true); var h = Hot(c, 0, 0, 66, 88, () => { CloseModal(); pick(id); }); BindTip(h, g.Name, GiftTip(g));
+                Label(m, x - 8, 205, 82, g.Description(), .8f, White, 1, true);
             }
             Button(m, 250, 310, 140, 24, "SKIP", () => { CloseModal(); skip?.Invoke(); });
         }

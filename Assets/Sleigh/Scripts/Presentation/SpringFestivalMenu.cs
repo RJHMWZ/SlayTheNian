@@ -107,32 +107,9 @@ namespace Sleigh
         {
             vh.Clear();
             if (foreground) { TitleOrnaments(vh); return; }
-            for (int y = 0; y < 360; y += 4)
-                Box(vh, 0, y, 640, 4, Color.Lerp(Hex(0xa90f28), Hex(0xef583c), y / 360f));
-            for (int i = 0; i < 16; i++)
-            {
-                float angle = i * Mathf.PI / 8 + Mathf.Sin(clock * .15f) * .025f;
-                Wedge(vh, new Vector2(320, 104), angle, .045f, 390, Hex(0xffb936, .035f));
-            }
-            Disk(vh, 320, 106, 174, 90, Hex(0xffac32, .10f));
-            Disk(vh, 320, 106, 151, 79, Hex(0xffd65a, .07f));
-            Box(vh, 12, 12, 616, 1, GoldInk); Box(vh, 12, 347, 616, 1, GoldInk);
-            Box(vh, 12, 12, 1, 336, GoldInk); Box(vh, 627, 12, 1, 336, GoldInk);
-            for (int side = 0; side < 2; side++)
-            {
-                float x = side == 0 ? 23 : 595;
-                Box(vh, x, 23, 22, 2, GoldInk); Box(vh, x, 23, 2, 18, GoldInk);
-                Box(vh, x + 7, 29, 15, 2, GoldInk); Box(vh, x + 7, 29, 2, 12, GoldInk);
-            }
-            DriftingCloud(vh, 21, 119, .85f, 6, Hex(0xffd997, .48f));
-            DriftingCloud(vh, 521, 151, .9f, -8, Hex(0xffdf9e, .45f));
-            DriftingCloud(vh, 145, 34, .5f, 4, Hex(0xffecae, .3f));
-            DriftingCloud(vh, 439, 29, .55f, -5, Hex(0xffecae, .3f));
-            Lantern(vh, 67, 43, 1.1f, .2f); Lantern(vh, 137, 24, .7f, 1.4f);
-            Lantern(vh, 573, 43, 1.1f, 2.2f); Lantern(vh, 503, 24, .7f, 3.1f);
-            Roof(vh, 19, 239, 132); Roof(vh, 489, 239, 132);
-            Firework(vh, 74, 176, 0); Firework(vh, 564, 178, 2.7f);
-            Firework(vh, 178, 230, 4.8f); Firework(vh, 465, 229, 1.5f);
+            // The background and actors have their own layers. This mesh contains only moving sparks.
+            Firework(vh, 102, 132, 0); Firework(vh, 532, 110, 2.7f);
+            Firework(vh, 201, 42, 4.8f); Firework(vh, 420, 48, 1.5f);
             for (int i = 0; i < 18; i++)
             {
                 float x = 25 + i * 35;
@@ -140,9 +117,6 @@ namespace Sleigh
                 if (x > 205 && x < 435 && y > 175) continue;
                 Diamond(vh, x, 330 - y, i % 3 == 0 ? 2 : 1, Hex(0xffd386, .55f));
             }
-            for (int i = 0; i < 7; i++) DriftingCloud(vh, -35 + i * 119, 340 + (i % 2) * 7, .95f, 10, Hex(0xf9b848));
-            DancingLion(vh, 105, 284, false, 0); DancingLion(vh, 535, 284, true, 1.8f);
-            for (int i = 0; i < 6; i++) DriftingCloud(vh, -55 + i * 148, 357 + (i % 2) * 4, 1.35f, -17, Cream);
             for (int i = 0; i < 22; i++)
             {
                 float x = Mathf.Repeat(i * 53 + Mathf.Sin(clock + i) * 7, 640);
@@ -150,7 +124,6 @@ namespace Sleigh
                 if (x > 220 && x < 420) continue;
                 Box(vh, x, y, i % 2 == 0 ? 3 : 2, 3 + Mathf.Sin(clock * 3 + i) * 2, i % 3 == 0 ? GoldInk : Hex(0xff9980, .85f));
             }
-            Blossom(vh, 36, 206); Blossom(vh, 608, 197); Blossom(vh, 168, 316); Blossom(vh, 470, 323);
         }
 
         void TitleOrnaments(VertexHelper vh)
@@ -198,84 +171,11 @@ namespace Sleigh
             }
         }
 
-        void Lantern(VertexHelper vh, float x, float y, float scale, float phase)
-        {
-            x += Mathf.Sin(clock * 1.2f + phase) * 2;
-            Box(vh, x, 13, 1, y - 13, GoldInk);
-            Disk(vh, x, y + 21 * scale, 28 * scale, 31 * scale, Hex(0xffbd7b, .08f));
-            Disk(vh, x, y + 20 * scale, 17 * scale, 21 * scale, Hex(0x9b293e));
-            Disk(vh, x, y + 18 * scale, 16 * scale, 19 * scale, Hex(0xed6455));
-            Disk(vh, x, y + 18 * scale, 10 * scale, 19 * scale, Hex(0xff8b65));
-            Box(vh, x - scale, y + 3 * scale, 2 * scale, 30 * scale, Hex(0xffd38b));
-            Box(vh, x - 9 * scale, y - scale, 18 * scale, 3 * scale, GoldInk);
-            Box(vh, x - 9 * scale, y + 36 * scale, 18 * scale, 3 * scale, GoldInk);
-            Box(vh, x - scale, y + 39 * scale, 2 * scale, 14 * scale, GoldInk);
-            Box(vh, x - 3 * scale, y + 50 * scale, 6 * scale, 8 * scale, Hex(0xffb875));
-        }
-
-        static void Roof(VertexHelper vh, float x, float y, float width)
-        {
-            Box(vh, x + 14, y, width - 28, 99, Hex(0xc63134));
-            for (int i = 0; i < 4; i++) Box(vh, x + i * 9, y - 7 - i * 5, width - i * 18, 6, Hex(0x85182d));
-            Box(vh, x, y - 8, width, 3, GoldInk);
-            for (int i = 0; i < 3; i++)
-            {
-                float wx = x + 24 + i * 30;
-                Box(vh, wx, y + 17, 22, 30, Hex(0x87404b)); Box(vh, wx + 3, y + 20, 16, 24, Hex(0xefb67d));
-                Box(vh, wx + 10, y + 20, 2, 24, Hex(0xaa6056)); Box(vh, wx + 3, y + 31, 16, 2, Hex(0xaa6056));
-            }
-        }
-
-        void DancingLion(VertexHelper vh, float x, float y, bool mirror, float phase)
-        {
-            float beat = Mathf.Sin(clock * 2.4f + phase);
-            float blinkTime = Mathf.Repeat(clock + phase, 5.2f);
-            float blink = blinkTime < .18f ? Mathf.Abs(blinkTime - .09f) / .09f : 1;
-            Lion(vh, x + Mathf.Sin(clock * 1.2f + phase) * 2, y - Mathf.Max(0, beat) * 4, mirror, blink);
-        }
-
-        static void Lion(VertexHelper vh, float x, float y, bool mirror, float blink)
-        {
-            Disk(vh, x, y + 44, 39, 14, Hex(0x9d5955, .3f));
-            Disk(vh, x, y + 19, 27, 25, RedInk);
-            for (int i = 0; i < 9; i++)
-            {
-                float a = i * Mathf.PI / 8;
-                Disk(vh, x + Mathf.Cos(a) * 30, y - Mathf.Sin(a) * 26, 10, 11, Cream);
-            }
-            Disk(vh, x - 24, y - 22, 11, 13, RedInk); Disk(vh, x + 24, y - 22, 11, 13, RedInk);
-            Disk(vh, x - 24, y - 23, 5, 6, GoldInk); Disk(vh, x + 24, y - 23, 5, 6, GoldInk);
-            Disk(vh, x, y, 31, 26, Hex(0xe9514b));
-            Diamond(vh, x, y - 20, 7, GoldInk); Diamond(vh, x, y - 20, 3, Cream);
-            for (int i = -1; i <= 1; i += 2)
-            {
-                Disk(vh, x + i * 14, y - 4, 12, Mathf.Max(1, 13 * blink), Cream);
-                if (blink > .2f)
-                {
-                    Disk(vh, x + i * 14 + (mirror ? -1 : 1), y - 2, 6, Mathf.Max(1, 8 * blink), Hex(0x663447));
-                    Box(vh, x + i * 14 - 2, y - 4 - 3 * blink, 3, 3 * blink, Color.white);
-                }
-                Disk(vh, x + i * 24, y + 11, 6, 3, Hex(0xffb18a));
-            }
-            Disk(vh, x, y + 17, 19, 11, Cream);
-            Disk(vh, x, y + 8, 6, 4, Hex(0x9e3044));
-            Box(vh, x - 7, y + 21, 14, 2, Hex(0xa05b50));
-            Box(vh, x - 5, y + 28, 10, 12, GoldInk);
-        }
-
         static void Flame(VertexHelper vh, float x, float y, float size)
         {
             Disk(vh, x, y - 2, size * .7f, size, Hex(0xff9659, .5f));
             Wedge(vh, new Vector2(x, y - size * 2), Mathf.PI * .5f, .35f, size * 2.5f, Hex(0xffb52f));
             Wedge(vh, new Vector2(x, y - size), Mathf.PI * .5f, .28f, size * 1.5f, Cream);
-        }
-
-        void DriftingCloud(VertexHelper vh, float start, float y, float scale, float speed, Color ink)
-        {
-            // Wrap only after the entire silhouette leaves the frame, never in the middle.
-            float width = 88 * scale + 8;
-            float x = Mathf.Repeat(start + clock * speed + width, 640 + width + 8) - width;
-            Cloud(vh, x, y + Mathf.Sin(clock * .7f + start) * 2, scale, ink);
         }
 
         void Firework(VertexHelper vh, float x, float y, float phase)
@@ -313,17 +213,6 @@ namespace Sleigh
             vh.AddVert(new Vector3(Mathf.Clamp(a.x, 0, 640), -Mathf.Clamp(a.y, 0, 360)), ink, Vector2.zero);
             vh.AddVert(new Vector3(Mathf.Clamp(b.x, 0, 640), -Mathf.Clamp(b.y, 0, 360)), ink, Vector2.zero);
             vh.AddTriangle(n, n + 1, n + 2);
-        }
-        static void Blossom(VertexHelper vh, float x, float y)
-        {
-            for (int i = 0; i < 5; i++) { float a = i * Mathf.PI * .4f; Disk(vh, x + Mathf.Cos(a) * 4, y + Mathf.Sin(a) * 4, 3, 3, Hex(0xffc4a1)); }
-            Diamond(vh, x, y, 2, GoldInk);
-        }
-        static void Cloud(VertexHelper vh, float x, float y, float s, Color ink)
-        {
-            Disk(vh, x + 20 * s, y, 22 * s, 9 * s, ink); Disk(vh, x + 43 * s, y - 8 * s, 19 * s, 15 * s, ink);
-            Disk(vh, x + 66 * s, y - 2 * s, 19 * s, 11 * s, ink); Box(vh, x + 15 * s, y, 64 * s, 6 * s, ink);
-            Box(vh, x + 26 * s, y + 10 * s, 37 * s, 2 * s, ink);
         }
         static void Disk(VertexHelper vh, float cx, float cy, float rx, float ry, Color ink)
         {

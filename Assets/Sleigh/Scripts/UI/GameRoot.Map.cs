@@ -42,8 +42,13 @@ namespace Sleigh
                 for (int j = 0; j < night.options.Length; j++)
                 {
                     string type = night.options[j]; float x = nx(i), y = ny(i, j); bool reach = i == run.night;
+                    if (reach)
+                    {
+                        var frame = FestivalInlay.Draw(mapContent, FestivalInlay.Style.Focus, x - 27, y - 27, 54, 54, Gold);
+                        SleighMotion.Add(frame.rectTransform, SleighMotion.Style.Pulse, .028f, 3);
+                    }
                     var icon = Sprite(mapContent, "Icon", "node_" + type, x, y);
-                    if (icon) icon.color = night.done && night.chosen != type ? Hex(0x80675e) : !reach && !night.done ? Hex(0xc6aa90) : Color.white;
+                    if (icon) icon.color = night.done && night.chosen != type ? Hex(0x80675e) : !reach && !night.done ? Hex(0xb39987) : Color.white;
                     if (night.done && night.chosen == type) Sprite(mapContent, "Icon", "check", x + 16, y - 16);
                     var node = Hot(mapContent, x - 25, y - 25, 50, 50, () => { if (n == run.night) EnterNode(type); }); node.drag = e => DragMap(-e.delta.x / uiScale);
                     string name = type == "rest" ? "围炉歇脚" : type == "shop" ? "年货集市" : type == "treasure" ? "年礼宝箱" : type == "boss" ? "除夕岁关·年兽" : type == "elite" ? "精英战·醒狮试炼" : type == "battle" ? "普通战·爆竹驱祟" : "年俗奇遇";
@@ -51,10 +56,15 @@ namespace Sleigh
                     BindTip(node, name + " / DEC " + (i + 1), desc + (reach ? "\nChoose one node for tonight." : ""));
                 }
             }
-            SleighMotion.Add(Sprite(mapContent, "Icon", "pin", nx(run.night), ny(run.night, 0) - 44).rectTransform, SleighMotion.Style.Float, 3, 4);
-            Hud(); Rect(ui, 60, 45, 520, 39, Hex(0x3f1c2b, .9f));
-            Label(ui, 60, 49, 520, (24 - run.night) + " NIGHTS UNTIL CHRISTMAS", 1, Gold, 1);
-            Label(ui, 60, 66, 520, "Christmas Spirit: " + run.SpiritName, .85f, run.SpiritTier > 1 ? Green : Pink, 1);
+            int current = run.night;
+            float markerY = ny(current, 0) - 43;
+            if (markerY < 101)
+                SleighMotion.Add(Sprite(mapContent, "Icon", "pin", nx(current) - 38, ny(current, 0)).rectTransform, SleighMotion.Style.Float, 2, 3);
+            else SleighMotion.Add(Sprite(mapContent, "Icon", "pin", nx(current), markerY).rectTransform, SleighMotion.Style.Float, 2, 3);
+            Hud();
+            var header = PanelBox(ui, 180, 43, 280, 45, Hex(0xe9b168));
+            Label(header, 10, 9, 260, (24 - run.night) + " NIGHTS UNTIL CHRISTMAS", 1, Gold, 1);
+            FestivalInlay.Draw(header, FestivalInlay.Style.Track, 24, 31, 232, 4, Gold, current);
             Label(ui, 90, 346, 460, "Drag, scroll or use arrow keys", .75f, Muted, 1);
             Button(ui, 8, 241, 27, 24, "<", () => MoveMap(-360)); Button(ui, 605, 241, 27, 24, ">", () => MoveMap(360));
         }
