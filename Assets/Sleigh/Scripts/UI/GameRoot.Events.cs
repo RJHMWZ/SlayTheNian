@@ -54,7 +54,7 @@ namespace Sleigh
                 {
                     int index = i; var c = currentEvent.choices[i]; bool ok = run.cookies >= c.price && (!c.needsPotion || run.potions.Any(x => !string.IsNullOrEmpty(x)));
                     Button(p, 16, 192 + i * 26, 488, 22, (i + 1) + ". " + c.label, () =>
-                    { eventOutcome = EventRules.Resolve(run, currentEvent.id, index); RenderEvent(); HandleEventOutcome(); }, null, ok);
+                    WithDeckFeedback(() => { eventOutcome = EventRules.Resolve(run, currentEvent.id, index); RenderEvent(); HandleEventOutcome(); }), null, ok);
                 }
             }
             else Button(p, 160, 244, 200, 24, eventOutcome.fight != null ? "FIGHT!" : "CONTINUE >", () =>

@@ -47,7 +47,7 @@ namespace Sleigh
             if (rewardFriends.Length > 0) row("friend", rewardFriends.Length == 1 ? "BEFRIEND " + DB.Enemies[rewardFriends[0]].name.ToUpperInvariant() : "CHOOSE A FRIEND", () =>
             {
                 void add(string gid) { string message = run.AddFriend(gid.Substring(2)); rewardsClaimed.Add("friend"); RenderReward(); Toast(message, Pink); }
-                if (rewardFriends.Length == 1) add("f_" + rewardFriends[0]); else ChooseGifts(rewardFriends.Select(x => "f_" + x).ToArray(), "CHOOSE A FRIEND", add);
+                if (rewardFriends.Length == 1) WithDeckFeedback(() => add("f_" + rewardFriends[0])); else ChooseGifts(rewardFriends.Select(x => "f_" + x).ToArray(), "CHOOSE A FRIEND", add);
             }, "heart");
             if (rewardParts != null) row("part", "CHOOSE A TOY PART", () => ChooseParts(rewardParts, part => InstallPart(part, () => { rewardsClaimed.Add("part"); RenderReward(); })), "part_" + rewardParts[0]);
             if (rewardFriends.Length == 0) row("gift", "CHOOSE A GIFT", () => ChooseGifts(rewardGifts, "CHOOSE A GIFT", id => { run.AddGift(id); rewardsClaimed.Add("gift"); RenderReward(); }), "gift");

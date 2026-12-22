@@ -108,7 +108,13 @@ namespace Sleigh
             scheduled[channel] = true;
             gains[channel] = from[channel] = 0; Fade(channel, 1, .5f); SetVolumes();
         }
-        public void Play(string name, int value = 0)
+        public void Paper(int order, bool landing = false)
+        {
+            // Separate paper flick and quiet contact. Both share the SFX gate and mixer.
+            PlayEffect(landing ? "pick" : "draw", 0, (landing ? .88f : .96f) + .031f * (order % 5), landing ? .24f : .78f);
+        }
+        public void Play(string name, int value = 0) => PlayEffect(name, value, 1, 1);
+        void PlayEffect(string name, int value, float pitch, float gain)
         {
             if (!Application.isPlaying || !enabled || mute || string.IsNullOrEmpty(name)) return;
             switch (name)
@@ -131,7 +137,8 @@ namespace Sleigh
             for (int i = 0; i < effectVoices.Length; i++) { int n = (voice + i) % effectVoices.Length; if (!effectVoices[n].isPlaying) { chosen = n; break; } }
             if (chosen < 0) chosen = voice;
             voice = (chosen + 1) % effectVoices.Length; var source = effectVoices[chosen];
-            source.Stop(); source.loop = false; source.clip = clip; source.Play();
+            source.Stop(); source.loop = false; source.pitch = pitch;
+            source.volume = master * effectsVolume * gain; source.clip = clip; source.Play();
         }
     }
 }

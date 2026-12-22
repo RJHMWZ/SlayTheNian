@@ -69,8 +69,11 @@ namespace Sleigh
             if (item.type == "potion" && run.potions.All(x => !string.IsNullOrEmpty(x))) { Toast("Your potion belt is full!", Red); return; }
             if (item.type == "part") { if (!run.bag.Any(x => x.CanPart)) { Toast("None of your gifts has room for it!", Red); return; } InstallPart(item.id, () => { run.Spend(item.price); item.sold = true; ShowShop(false); }); return; }
             if (!run.Spend(item.price)) return;
-            if (item.type == "gift") run.AddGift(item.id); if (item.type == "relic") run.AddRelic(item.id); if (item.type == "potion") run.AddPotion(item.id);
-            item.sold = true; sound.Play("cookies"); ShowShop(false); Burst(116, 27, Gold, 12); Pulse(hudCookies.rectTransform);
+            WithDeckFeedback(() =>
+            {
+                if (item.type == "gift") run.AddGift(item.id); if (item.type == "relic") run.AddRelic(item.id); if (item.type == "potion") run.AddPotion(item.id);
+                item.sold = true; sound.Play("cookies"); ShowShop(false); Burst(116, 27, Gold, 12); Pulse(hudCookies.rectTransform);
+            });
         }
     }
 }

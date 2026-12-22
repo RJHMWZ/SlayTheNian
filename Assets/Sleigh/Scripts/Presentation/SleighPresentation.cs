@@ -48,7 +48,13 @@ namespace Sleigh
                 if (ScreenName == "Rest") { ambientFireTimer -= dt; if (ambientFireTimer <= 0) { ambientFireTimer = .25f; sound.Play("fire"); } }
             }
             if (ScreenName != "Combat" || battle == null) return;
-            TickHand(dt); TickAim();
+            TickDrag(dt); TickHand(dt); TickAim();
+            if (energyOrb)
+            {
+                float remaining = Mathf.Max(0, energyUntil - Time.unscaledTime);
+                energyOrb.rectTransform.localScale = Vector3.one * (reduceMotion ? 1 : 1 + .21f * Mathf.Sin(remaining * Mathf.PI / .27f));
+                energyOrb.color = remaining > 0 && rejectUntil > Time.unscaledTime ? Pink : White;
+            }
             if (powerButton && !reduceMotion && !busy) powerButton.localScale = Vector3.one * (viewPower >= 100 || !usingVisualNumbers && battle.Power >= 100 ? 1 + .025f * Mathf.Sin(Time.unscaledTime * 5) : 1);
             var player = Display(battle.Player); bool low = player.Hp > 0 && player.Hp < player.MaxHp * .3f;
             stage.lowHealthRoot.gameObject.SetActive(low && !reduceMotion);
@@ -57,13 +63,23 @@ namespace Sleigh
                 stage.lowHealthRoot.GetComponent<CanvasGroup>().alpha = .6f + .4f * Mathf.Max(0, Mathf.Sin(Time.unscaledTime * 7));
                 if (Time.unscaledTime >= heartbeatAt) { heartbeatAt = Time.unscaledTime + .9f; sound.Play("heartbeat"); }
             }
+            handViews.TryGetValue(raisedUid, out var raised);
             foreach (var a in actors.Values)
             {
+                if (a.meters && a.hud && !a.frame.Charmed)
+                {
+                    bool covered = raised != null && Mathf.Abs(raised.x - a.x) < 30 + 35 * raised.scale && raised.y - 44 * raised.scale < 254;
+                    // Keep health readable when a hand slot rises over a combatant.
+                    Vector2 offset = !covered ? Vector2.zero : a.unit.IsPlayer ?
+                        new Vector2(raised.x < a.x ? 84 : -84, 0) :
+                        new Vector2(0, Mathf.Max(113, a.Height + 23) + 33);
+                    a.meters.anchoredPosition = offset;
+                }
                 if (a.hud) a.hud.anchoredPosition = new Vector2(Mathf.Round(a.x + a.laneShift), -232);
                 if (a.hearts != null) foreach (var h in a.hearts) if (h) { var c = h.color; c.a = a.alpha; h.color = c; }
             }
         }
-        static float HandStep(int count) => Mathf.Min(70, 386f / Mathf.Max(1, count - 1));
+        static float HandStep(int count) => Mathf.Min(80, 378f / Mathf.Max(1, count - 1));
         static float HandX(int index, int count) => 310 + (index - (count - 1) * .5f) * HandStep(count);
         static float Approach(float from, float to, float rate) => Mathf.Abs(to - from) < .001f ? to : Mathf.Lerp(from, to, rate);
         int raisedUid = int.MinValue;
@@ -72,9 +88,10 @@ namespace Sleigh
         {
             int count = handOrder.Count;
             if (count == 0) return;
-            float mid = (count - 1) * .5f;
-            bool ready = !busy && !modal && !dragGhost;
-            int raised = ready ? selectedGift?.Uid ?? hoveredCard : int.MinValue;
+            int slots = Mathf.Max(count, dealSlots);
+            float mid = (slots - 1) * .5f;
+            bool ready = HandAvailable && !dragGhost;
+            int raised = queuedGift?.Uid ?? (ready ? selectedGift?.Uid ?? hoveredCard : int.MinValue);
             int hover = -1;
             for (int i = 0; i < count; i++)
                 if (handOrder[i].gift.Uid == raised) { hover = i; break; }
@@ -88,21 +105,32 @@ namespace Sleigh
             for (int i = 0; i < count; i++)
             {
                 var v = handOrder[i];
-                float home = HandX(i, count), off = (i - mid) / Mathf.Max(mid, 2);
-                float opacity = dragGhost && selectedGift?.Uid == v.gift.Uid ? 0 : busy || v.playable || i == hover ? 1 : .56f;
+                float home = HandX(i, slots), off = (i - mid) / Mathf.Max(mid, 3.25f);
+                bool hidden = dragGhost && selectedGift?.Uid == v.gift.Uid;
+                bool pulse = v.gleamUntil > Time.unscaledTime;
+                bool lit = !hidden && (hover == i || pulse);
+                if (v.light.gameObject.activeSelf != lit) v.light.gameObject.SetActive(lit);
+                float opacity = hidden ? 0 : v.playable || i == hover ? 1 : .86f;
                 if (v.opacity.alpha != opacity) v.opacity.alpha = opacity;
-                if (!v.drawing && hitPause <= 0)
+                if (!v.drawing)
                 {
-                    float x = home, y = 308 + off * off * 4, scale = count > 7 ? .90f : .97f;
-                    float angle = reduceMotion ? 0 : -off * 4;
+                    float x = home, y = 304 + off * off * 8, scale = Mathf.Lerp(.98f, .87f, Mathf.InverseLerp(5, 10, count));
+                    float angle = reduceMotion ? 0 : -off * Mathf.Min(10, 6 + count * .45f);
                     if (hover >= 0 && hover != i)
-                        x += (i < hover ? -1 : 1) * Mathf.Min(14, 40 / Mathf.Abs(i - hover));
+                        x = Mathf.Clamp(x + (i < hover ? -1 : 1) * (count > 6 ? 22 : 14) / Mathf.Abs(i - hover), 114, 506);
+                    if (pulse && !reduceMotion) y -= 9 * Mathf.Sin(Mathf.Min(1, (v.gleamUntil - Time.unscaledTime) * 2.1f) * Mathf.PI);
+                    if (!reduceMotion && v.gift.Uid == rejectedUid && rejectUntil > Time.unscaledTime)
+                        x += Mathf.Sin((rejectUntil - Time.unscaledTime) * 54) * Mathf.Max(0, rejectUntil - Time.unscaledTime - .38f) * 18;
                     if (i == hover)
                     {
-                        y = selectedGift != null ? 254 : 278;
-                        scale = 1.23f; angle = 0;
+                        y = queuedGift != null ? 276 : 275;
+                        scale = queuedGift != null ? 1.06f : 1.21f; angle = 0;
+                        if (selectedGift != null)
+                        {
+                            x = AimCardCenter.x; y = 221; scale = .7f;
+                        }
                     }
-                    if (v.x == x && v.y == y && v.scale == scale && v.rotation == angle && v.slotReady == ready && v.slotCount == count) continue;
+                    if (v.x == x && v.y == y && v.scale == scale && v.rotation == angle && v.slotReady == ready && v.slotCount == slots) continue;
                     v.x = Approach(v.x, x, k); v.y = Approach(v.y, y, k);
                     v.scale = Approach(v.scale, scale, k); v.rotation = Approach(v.rotation, angle, k);
                 }
@@ -111,11 +139,11 @@ namespace Sleigh
                 v.root.anchoredPosition = pos;
                 v.root.localScale = Vector3.one * v.scale;
                 v.root.localRotation = rot;
-                v.slotReady = ready; v.slotCount = count;
+                v.slotReady = ready; v.slotCount = slots;
 
                 // Keep the pointer in a stable slot while the illustration rises and neighbours fan out.
-                if (!ready) continue;
-                float width = Mathf.Min(66, HandStep(count));
+                if (v.drawing) continue;
+                float width = Mathf.Min(66, HandStep(slots));
                 float edge = count > 1 ? (66 - width) * .5f : 0;
                 float dx = i == 0 ? -edge * .5f : i == count - 1 ? edge * .5f : 0;
                 v.hit.sizeDelta = new Vector2(width + (dx == 0 ? 0 : edge), 93);
@@ -131,16 +159,25 @@ namespace Sleigh
             return value != null && like.Length == value.Length + 5 && string.CompareOrdinal(like, 5, value, 0, value.Length) == 0;
         }
         bool previousAimExists;
+        CardAimTrail aimTrail;
         void TickAim()
         {
-            bool on = !busy && !modal && (selectedGift != null && selectedGift.Def.target == "e" || powerAim || potionAim >= 0);
-            stage.arrowRoot.gameObject.SetActive(on);
+            bool on = HandAvailable && (selectedGift != null && selectedGift.Def.target == "e" || powerAim || potionAim >= 0);
+            bool show = on || dragGhost && HandAvailable;
+            bool warning = Time.unscaledTime < rejectUntil;
             Vector2 point = dragGhost ? dragPoint : LocalPointer(Input.mousePosition);
-            Unit aim = on && (!dragGhost || InPlayArea(point)) ? TargetAt(point) : null;
+            bool inField = InPlayArea(point);
+            Unit aim = on && (!dragGhost || inField) ? TargetAt(point) : null;
             if (battleScenery) battleScenery.LookAt(aim != null ? actors[aim].x : 320);
-            bool show = on || dragGhost && !busy && !modal;
-            aimStrip.gameObject.SetActive(show);
+            aimStrip.gameObject.SetActive(show || warning || queuedGift != null);
+            if (warning || queuedGift != null)
+            {
+                aimLabel.color = warning ? Pink : Green;
+                aimLabel.Set(warning ? rejectReason : queueText);
+                aimDamage = -1;
+            }
             targetFrame.gameObject.SetActive(aim != null);
+            if (!show && aimTrail) aimTrail.Retract(reduceMotion);
             if (!show && !previousAimExists && previewGift == null) return;
             previousAimExists = show;
             if (aim != null)
@@ -152,18 +189,31 @@ namespace Sleigh
                 point = new Vector2(actor.x, 226 - actor.Height * .5f);
             }
             if (aim != previousAim) { if (aim != null) sound.Play("tick"); previousAim = aim; }
-            if (on)
+            bool random = selectedGift?.Id == "baubles";
+            bool all = selectedGift?.Def.target == "a" || selectedGift?.Id == "offkey" || selectedGift?.Id == "globe";
+            if (show)
             {
+                if (!aimTrail) aimTrail = Ensure<CardAimTrail>(Acquire(fx, "CardTrail", "Festival targeting ribbon"));
                 float sx = powerAim ? 590 : potionAim >= 0 ? 184 + potionAim * 19 : handViews.TryGetValue(selectedGift.Uid, out var card) ? card.x : 326;
                 float sy = powerAim ? 268 : potionAim >= 0 ? 22 : handViews.TryGetValue(selectedGift.Uid, out var selected) ? selected.y - 44 * selected.scale : 230;
-                if (dragGhost) { sx = AimCardCenter.x; sy = AimCardCenter.y - 29; }
-                float cx = (sx + point.x) * .5f, cy = Mathf.Min(sy, point.y) - 70;
-                for (int i = 0; i < stage.arrowDots.Length; i++)
+                if (dragGhost) { sx = dragGhost.anchoredPosition.x; sy = -dragGhost.anchoredPosition.y - dragGhost.localScale.y * 44; }
+                aimTrail.Begin(new Vector2(sx, sy), reduceMotion);
+                foreach (var foe in battle.Units)
                 {
-                    float t = (i + 1f) / stage.arrowDots.Length, a = 1 - t;
-                    var dot = stage.arrowDots[i]; dot.rectTransform.anchoredPosition = new Vector2(a * a * sx + 2 * a * t * cx + t * t * point.x, -(a * a * sy + 2 * a * t * cy + t * t * point.y));
-                    dot.color = aim != null ? Gold : White; if (i == stage.arrowDots.Length - 1) dot.rectTransform.localRotation = Quaternion.Euler(0, 0, -Mathf.Atan2(point.y - cy, point.x - cx) * Mathf.Rad2Deg);
+                    if (foe.Dead || foe.Pending || foe.Charmed || !actors.TryGetValue(foe, out var a)) continue;
+                    float edge = Mathf.Clamp(a.Width * .45f, 23, 43);
+                    if (on && foe != aim) aimTrail.Add(new Vector2(a.x, 223 - a.Height), Gold, true);
+                    else if (on) aimTrail.Add(new Vector2(a.x - edge, 226 - a.Height * .54f), Gold);
+                    else if (inField && (all || random))
+                        aimTrail.Add(new Vector2(a.x - edge - 9, 204), random ? Ice : Gold, sweep: true);
                 }
+                if (on && aim == null)
+                {
+                    bool invalid = dragGhost && inField;
+                    aimTrail.Add(point, invalid ? Pink : White, false, invalid);
+                }
+                if (!on && inField && (!all && !random || selectedGift.Id == "globe"))
+                    aimTrail.Add(new Vector2(HeroX + 30, 192), Green);
             }
             if (previewGift != selectedGift || selectedGift != null && previewPart != selectedGift.ToyPart)
             {
@@ -181,7 +231,7 @@ namespace Sleigh
             {
                 var a = pair.Value; var u = a.frame; if (u == null || u.IsPlayer || u.Charmed || u.Dead) continue;
                 int damage = 0, pip = 0; bool loved = false, hated = false;
-                if (!busy && selectedGift != null)
+                if (HandAvailable && selectedGift != null)
                 {
                     bool here = selectedGift.Def.target == "e" && pair.Key == aim;
                     if (previewBaseDamage > 0 && (here || selectedGift.Def.target == "a" && selectedGift.Id != "baubles" && InPlayArea(point)))
@@ -206,10 +256,14 @@ namespace Sleigh
             }
             stage.reactionIcon.gameObject.SetActive(reaction);
             if (!show) { aimDamage = -1; return; }
-            if (aim != aimUnit || estimate != aimDamage || !on)
+            if (warning) return;
+            if (aim != aimUnit || estimate != aimDamage || !on || aim == null)
             {
                 aimUnit = aim; aimDamage = estimate;
-                aimLabel.Set(!on ? InPlayArea(point) ? "松开出牌" : "向上拖动出牌"
+                aimLabel.color = on && aim == null && dragGhost && inField ? Pink : Gold;
+                aimLabel.Set(dragGhost && !inField ? "向上拖动出牌"
+                    : !on ? random ? "随机敌人  ×3" : all ? selectedGift.Id == "globe" ? "自身和全体敌人" : "全体敌人" : "自身  ·  松开出牌"
+                    : dragGhost && aim == null ? "请选择敌人"
                     : aim == null ? "CHOOSE A MONSTER / RIGHT CLICK TO CANCEL"
                     : aim.Soft && !aim.SoftHit && previewBaseDamage > 0 ? "IT WON'T JOIN NOW"
                     : aim.Name + (previewBaseDamage > 0 ? "   预计伤害 " + estimate : ""));

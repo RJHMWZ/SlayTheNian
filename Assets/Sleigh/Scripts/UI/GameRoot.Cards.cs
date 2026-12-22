@@ -77,7 +77,7 @@ namespace Sleigh
             {
                 var g = sorted[j + page * 12]; float x = 47 + j % 6 * 94, y = 71 + j / 6 * 114;
                 var card = Card(m, g, x, y);
-                var h = Hot(card, 0, 0, 66, 88, () => { CloseModal(); pick(g); });
+                var h = Hot(card, 0, 0, 66, 88, () => { CloseModal(); WithDeckFeedback(() => pick(g), g); });
                 BindTip(h, g.Name, GiftTip(g, ScreenName == "Combat" ? battle : null));
                 if (badge != null) Label(m, x - 10, y + 91, 86, badge(g), .63f, Gold, 1, true);
             }
@@ -97,7 +97,7 @@ namespace Sleigh
             for (int i = 0; i < ids.Length; i++)
             {
                 string id = ids[i]; var g = new Gift { Id = id, Uid = -1 }; float x = 320 - (ids.Length - 1) * spacing * .5f - 33 + i * spacing;
-                var c = Card(m, g, x, 106); Appear(c, .05f * i, true); var h = Hot(c, 0, 0, 66, 88, () => { CloseModal(); pick(id); }); BindTip(h, g.Name, GiftTip(g));
+                var c = Card(m, g, x, 106); Appear(c, .05f * i, true); var h = Hot(c, 0, 0, 66, 88, () => { CloseModal(); WithDeckFeedback(() => pick(id)); }); BindTip(h, g.Name, GiftTip(g));
                 Label(m, x - 8, 205, 82, g.Description(), .8f, White, 1, true);
             }
             Button(m, 250, 310, 140, 24, "SKIP", () => { CloseModal(); skip?.Invoke(); });

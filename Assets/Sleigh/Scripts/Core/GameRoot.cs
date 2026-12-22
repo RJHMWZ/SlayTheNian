@@ -101,7 +101,13 @@ namespace Sleigh
                 float y = handTip ? 43 : p.y - height - 8;
                 tip.anchoredPosition = new Vector2(Mathf.Clamp(x, 4, 636 - tip.sizeDelta.x), -Mathf.Clamp(y, 30, Mathf.Max(30, 354 - height)));
             }
-            if (busy || stage.IsTransitioning) return;
+            if (stage.IsTransitioning || busy && !acceptingNext) return;
+            if (busy)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1)) CancelAim();
+                else if (HandAvailable && !dragGhost) CardShortcut();
+                return;
+            }
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1))
             { if (modal) { modalBack?.Invoke(); } else if (skipPoem != null) skipPoem(); else if (ScreenName == "Combat" && (selectedGift != null || powerAim || potionAim >= 0)) CancelAim(); else ShowSettings(); return; }
             if (modal) return;
@@ -111,8 +117,7 @@ namespace Sleigh
             {
                 if (Input.GetKeyDown(KeyCode.E)) { RequestEndTurn(); return; }
                 if (Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Q)) { PressPower(); return; }
-                for (int i = 0; i < Mathf.Min(9, battle.Hand.Count); i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i)) { SelectGift(battle.Hand[i]); return; }
-                if (battle.Hand.Count == 10 && Input.GetKeyDown(KeyCode.Alpha0)) SelectGift(battle.Hand[9]);
+                CardShortcut();
             }
             else if (ScreenName == "Title" && Input.GetKeyDown(KeyCode.Return)) Navigate(ShowCharacters);
             else if (ScreenName == "CharacterSelect")
@@ -121,6 +126,16 @@ namespace Sleigh
             { if (Input.GetKey(KeyCode.RightArrow)) MoveMap(300 * Time.unscaledDeltaTime); if (Input.GetKey(KeyCode.LeftArrow)) MoveMap(-300 * Time.unscaledDeltaTime); }
         }
         void OnApplicationQuit() { PlayerPrefs.Save(); }
+        void CardShortcut()
+        {
+            for (int i = 0; i < Mathf.Min(10, handOrder.Count); i++)
+            {
+                if (!Input.GetKeyDown(i == 9 ? KeyCode.Alpha0 : KeyCode.Alpha1 + i)) continue;
+                int uid = handOrder[i].gift.Uid;
+                foreach (var gift in battle.Hand) if (gift.Uid == uid) { SelectGift(gift); break; }
+                return;
+            }
+        }
         void OnApplicationFocus(bool focused) { if (!focused) ResetPointerInteraction(); }
         void OnApplicationPause(bool paused) { if (paused) ResetPointerInteraction(); }
         void OnDestroy()
@@ -140,7 +155,7 @@ namespace Sleigh
         void NewScreen(string name, string music = "calm", bool preserveLayout = false)
         {
             if (Application.isPlaying) StopAllCoroutines();
-            ResetPointerInteraction();
+            ResetPointerInteraction(); acceptingNext = false; committedCard = null; aimTrail = null;
             HideTip(); CloseModal(); skipPoem = null; ScreenName = name; busy = false; selectedGift = null; powerAim = false; potionAim = -1;
             var view = stage.Show(name); bg = view.background; world = view.world; ui = view.ui;
             if (!preserveLayout) foreach (var layer in new[] { bg, world, ui }) Clear(layer);
@@ -177,7 +192,7 @@ namespace Sleigh
         void ShowTip(string content)
         {
             content = Chinese.Text(content);
-            if (busy || dragGhost || !modal && (selectedGift != null || powerAim || potionAim >= 0)) return;
+            if (busy && (!acceptingNext || hoveredCard == int.MinValue) || dragGhost || !modal && (selectedGift != null || powerAim || potionAim >= 0)) return;
             if (!tip)
             {
                 tip = PanelBox(pop, 0, 0, 264, 100, Gold);

@@ -14,6 +14,7 @@ namespace Sleigh
         public bool enabledAction = true;
         public bool hovered;
         bool pointerDown, wasDragged;
+        public bool IsPressed => pointerDown;
         int activePointer;
         public void ClearBindings()
         { ResetInput(); click = enter = exit = null; press = null; beginDrag = drag = endDrag = null; enabledAction = true; wasDragged = false; }

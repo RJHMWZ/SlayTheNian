@@ -36,6 +36,7 @@ namespace Sleigh.Editor
             EditorSceneManager.OpenScene(SleighProjectSetup.ScenePath);
             SessionState.SetBool(Active, true); SessionState.SetBool("Sleigh.Smoke.Reloaded", false); SessionState.SetInt(Step, 0);
             SessionState.SetFloat(Stamp, (float)EditorApplication.timeSinceStartup);
+            SessionState.SetInt("Sleigh.Smoke.HandStep", 0);
             SessionState.SetInt("Sleigh.Smoke.EffectCard", 0); SessionState.SetBool("Sleigh.Smoke.SawBattleEffect", false);
             SessionState.SetBool("Sleigh.Smoke.SawCardDissolve", false);
             SessionState.SetInt("Sleigh.Smoke.IrisOpenSamples", 0);
@@ -76,6 +77,60 @@ namespace Sleigh.Editor
             if (hits.Count == 0 || hits[0].gameObject.GetComponent<Hotspot>() != button)
                 throw new Exception("Button blocked by " + (hits.Count == 0 ? "empty raycast" : hits[0].gameObject.name));
             button.OnPointerClick(data);
+        }
+        // Exercise real hand raycasts at maximum density. Use only the isolated
+        // smoke run, and leave two slots for the existing effect fixtures.
+        static bool VerifyCardSequence(GameRoot root)
+        {
+            const string key = "Sleigh.Smoke.HandStep";
+            var battle = root.battle;
+            int phase = SessionState.GetInt(key, 0);
+            if (phase == 0)
+            {
+                SleighPolishChecks.VerifyCombatInput(root);
+                foreach (var foe in battle.Foes()) foe.Hp = foe.MaxHp = 400;
+                while (battle.Hand.Count < 9) battle.AddToHand("mitten", true);
+                battle.AddToHand("sock", true);
+                Call(root, "PlayBattleCues");
+                SessionState.SetInt(key, 1);
+                return false;
+            }
+            if (phase == 1)
+            {
+                var hand = (RectTransform)typeof(GameRoot).GetField("handRoot", Private).GetValue(root);
+                var buttons = hand.GetComponentsInChildren<Hotspot>();
+                if (buttons.Length != 10) throw new Exception("Ten-card hand expected");
+                var guard = buttons.Single(h => h.transform.parent.name.StartsWith("Gift " + battle.Hand[8].Uid + ":"));
+                var attack = buttons.Single(h => h.transform.parent.name.StartsWith("Gift " + battle.Hand[9].Uid + ":"));
+                Call(root, "TickHand", 1f);
+                foreach (var button in buttons)
+                {
+                    button.enter(); Call(root, "TickHand", 1f); Canvas.ForceUpdateCanvases();
+                    var point = RectTransformUtility.WorldToScreenPoint(null, button.transform.position);
+                    var data = new PointerEventData(EventSystem.current) { position = point };
+                    var hits = new System.Collections.Generic.List<RaycastResult>();
+                    EventSystem.current.RaycastAll(data, hits);
+                    if (hits.Count == 0 || hits[0].gameObject != button.gameObject)
+                        throw new Exception("Hover blocked a slot in the ten-card hand");
+                    button.exit();
+                }
+                var pending = typeof(GameRoot).GetField("queuedGift", Private);
+                var next = battle.Hand[9];
+                Click(guard);
+                Call(root, "TickHand", 1f);
+                Click(attack); Call(root, "ClickUnit", battle.Foes().First());
+                if (pending.GetValue(root) != next || !battle.Hand.Contains(next))
+                    throw new Exception("Second command was lost or executed early");
+                Call(root, "CancelAim");
+                if (pending.GetValue(root) != null) throw new Exception("Queue failed to cancel");
+                Click(attack); Call(root, "ClickUnit", battle.Foes().First());
+                SessionState.SetInt(key, 2);
+                return false;
+            }
+            if (battle.Hand.Count != 8 || battle.Played != 2 || battle.Hand.Any(g => g.Id == "sock" && g.FreeThisTurn))
+                throw new Exception("Buffered cards failed to resolve once, in order");
+            Debug.Log("CARD_SEQUENCE_PASS: ten-card fan, RaycastAll, cancellable buffered play and HUD refresh.");
+            return true;
         }
         static void VerifyFestivalBackground(GameRoot root, string asset)
         {
@@ -153,8 +208,7 @@ namespace Sleigh.Editor
                     case 5:
                         if (root.ScreenName != "Combat" || (bool)root.GetType().GetField("busy", Private).GetValue(root)) return;
                         VerifyFestivalBackground(root, "FestivalBattleBackground");
-                        SleighPolishChecks.VerifyCombatInput(root);
-                        foreach (var foe in root.battle.Foes()) foe.Hp = foe.MaxHp = 400;
+                        if (!VerifyCardSequence(root)) return;
                         root.battle.Player.Hp = Mathf.Max(1, root.battle.Player.MaxHp - 12);
                         Advance(); break;
                     case 6:
