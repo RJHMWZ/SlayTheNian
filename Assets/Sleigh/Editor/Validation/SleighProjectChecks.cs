@@ -38,6 +38,7 @@ namespace Sleigh.Editor
                         var stage = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<SleighStage>(true)).Single();
                         Require(stage.canvas && stage.audioPlayer && stage.viewport, "baked stage bindings");
                         Require(stage.views.All(v => v.background && v.world && v.ui), "all baked screen layers");
+                        VerifyTitlePreview(stage);
                         Require(stage.audioPlayer.musicSources.Length == 4 && stage.audioPlayer.musicSources.All(s => s), "prebuilt music channels");
                         var pool = stage.audioPlayer.effectVoices;
                         Require(pool.Length >= SleighAudio.MaxEffects && pool.All(s => s && !s.playOnAwake)
@@ -49,6 +50,7 @@ namespace Sleigh.Editor
                 {
                     var prefab = Resources.Load<GameObject>(key);
                     Require(prefab, "prefab resource " + key);
+                    if (key == "Sleigh/Prefabs/GameRoot") VerifyTitlePreview(prefab.GetComponentInChildren<SleighStage>(true));
                     objects += VerifyHierarchy(prefab); prefabs++;
                 }
                 var bank = Resources.Load<SleighAudioBank>("Sleigh/Audio/AudioBank");
@@ -74,6 +76,27 @@ namespace Sleigh.Editor
                 SceneManager.SetActiveScene(previousActive);
                 foreach (var scene in opened) EditorSceneManager.CloseScene(scene, true);
             }
+        }
+
+        // Check the saved composition before ShowTitle can repair a stale preview.
+        static void VerifyTitlePreview(SleighStage stage)
+        {
+            var title = stage.views.Single(v => v.name == "Title");
+            var street = title.background.Find("FestivalLanternStreet");
+            var sparks = title.background.GetComponentInChildren<SpringFestivalMenu>(true);
+            Require(street && street.gameObject.activeSelf && street.GetComponent<UnityEngine.UI.Image>().sprite &&
+                sparks && street.GetSiblingIndex() < sparks.transform.GetSiblingIndex(), "title street behind embers");
+            var actors = title.world.GetComponentsInChildren<PixelActorImage>(true).Where(a => a.gameObject.activeSelf).ToArray();
+            Require(actors.Length == 2, "two visible title actors");
+            foreach (var actor in actors)
+                using (var serialized = new SerializedObject(actor))
+                    Require(!string.IsNullOrEmpty(serialized.FindProperty("actor").stringValue), "saved title actor key");
+            var buttons = title.ui.GetComponentsInChildren<FirecrackerButtonBackground>(true)
+                .Where(b => b.transform.parent.gameObject.activeSelf).OrderBy(b => b.tier).ToArray();
+            Require(buttons.Select(b => b.tier).SequenceEqual(new[] { 0, 1, 2, 3, 4 }), "saved title button styles");
+            Require(buttons[0].rectTransform.rect.width > buttons[1].rectTransform.rect.width &&
+                buttons.Skip(2).All(b => b.rectTransform.rect.width < buttons[1].rectTransform.rect.width),
+                "saved title button sizes");
         }
 
         static int VerifyHierarchy(GameObject root)

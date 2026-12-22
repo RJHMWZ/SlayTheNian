@@ -15,8 +15,8 @@ namespace Sleigh
         enum Bone { Back, Feet, Toe, Body, Face, Crest, Hand, Other, Jaw }
         static Texture2D atlas;
         static readonly Dictionary<string,Rig> cuts = new Dictionary<string,Rig>();
-        Rig rig;
-        string actor;
+        [NonSerialized] Rig rig;
+        [SerializeField, HideInInspector] string actor;
         Vector2 neck;
         int tick, key;
         float delay;
@@ -24,25 +24,59 @@ namespace Sleigh
         ActorPose pose;
         public ActorState State { get; private set; }
         public ActorStyle Style { get; private set; }
-        public override Texture mainTexture => rig != null && atlas ? atlas : base.mainTexture;
-        public static Rig FindRig(string id)
+        public override Texture mainTexture => EnsureBinding() ? atlas : base.mainTexture;
+        protected override void OnEnable()
         {
-            if (!atlas || cuts.Count == 0)
+            base.OnEnable();
+            EnsureBinding();
+        }
+
+        static bool LoadLibrary()
+        {
+            if (!atlas) atlas = Resources.Load<Texture2D>("Sleigh/Art/Festival/ActorJoints");
+            if (cuts.Count == 0)
             {
-                atlas = Resources.Load<Texture2D>("Sleigh/Art/Festival/ActorJoints");
                 var data = Resources.Load<TextAsset>("Sleigh/ActorJoints");
-                if (!atlas || !data) throw new InvalidOperationException("Missing actor joints");
-                cuts.Clear();
+                if (!data) return false;
                 foreach (var entry in JsonUtility.FromJson<Library>(data.text).rigs) cuts.Add(entry.id, entry);
             }
+            return atlas;
+        }
+        public static Rig FindRig(string id)
+        {
+            if (!LoadLibrary()) throw new InvalidOperationException("Missing actor joints");
             return cuts[id];
         }
-        public void Bind(string id, float phase)
+        // A scene can be open while scripts or the atlas are reimported. Both
+        // material and geometry must resolve the same texture without queuing
+        // another canvas rebuild from inside a rebuild.
+        bool EnsureBinding()
         {
-            actor = id; rig = FindRig(id); Style = ActorPose.Style(id);
+            if (rig != null && atlas) return true;
+            string id = actor;
+            if (string.IsNullOrEmpty(id))
+            {
+                // Older open scenes predate the saved key. PixelUI.Sprite names
+                // these objects "Claus:<animation>" or "Enemy:<animation>".
+                string label = name;
+                if (!label.StartsWith("Claus:", StringComparison.Ordinal) &&
+                    !label.StartsWith("Enemy:", StringComparison.Ordinal)) return false;
+                id = label.Substring(6);
+            }
+            if (!LoadLibrary() || !cuts.TryGetValue(id, out var found)) return false;
+            if (rig != found) Attach(found, rectTransform.anchoredPosition.x);
+            return true;
+        }
+        void Attach(Rig found, float phase)
+        {
+            rig = found; actor = found.id; Style = ActorPose.Style(actor);
             foreach (var part in rig.parts)
                 if ((Bone)part.kind == Bone.Face) neck = new Vector2(part.ax, part.ay);
             delay = Mathf.Repeat(phase * .073f, 3.75f);
+        }
+        public void Bind(string id, float phase)
+        {
+            Attach(FindRig(id), phase);
             Relax();
             if (Application.isPlaying) Tick();
             SetAllDirty();
@@ -130,8 +164,13 @@ namespace Sleigh
         }
         protected override void OnPopulateMesh(VertexHelper vh)
         {
-            if (rig == null || !atlas) { base.OnPopulateMesh(vh); return; }
             vh.Clear();
+            if (!EnsureBinding())
+            {
+                // An Image without a sprite draws a solid white rectangle.
+                if (overrideSprite && overrideSprite.texture) base.OnPopulateMesh(vh);
+                return;
+            }
             var r = rectTransform.rect;
             scale = new Vector2(r.width/rig.width,r.height/rig.height);
             offset = new Vector2(Mathf.Round(r.xMin),Mathf.Round(r.yMax));

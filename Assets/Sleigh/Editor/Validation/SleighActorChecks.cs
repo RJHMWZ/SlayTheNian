@@ -27,6 +27,23 @@ namespace Sleigh.Editor
             int forms=0, poses=0, maxVertices=0;
             try
             {
+                // Simulate a title already open when the serialized actor key
+                // was introduced. There is no runtime Bind call on these images.
+                foreach (string label in new[] { "Claus:idle", "Enemy:santa", "Unbound" })
+                {
+                    var child = new GameObject(label, typeof(RectTransform));
+                    child.transform.SetParent(owner.transform, false);
+                    var image = child.AddComponent<PixelActorImage>();
+                    using (var vertices = new VertexHelper())
+                    {
+                        render.Invoke(image, new object[] { vertices });
+                        if (label == "Unbound")
+                            Require(vertices.currentVertCount == 0, "unbound image must not render a white quad");
+                        else
+                            Require(image.mainTexture == Resources.Load<Texture2D>("Sleigh/Art/Festival/ActorJoints") &&
+                                vertices.currentVertCount > 4, label + " restored from open scene");
+                    }
+                }
                 var ids = new[] { "idle","rudolph_idle","tinsel_idle" }.Concat(DB.All.enemies.Select(e=>e.id));
                 foreach (string id in ids)
                 {

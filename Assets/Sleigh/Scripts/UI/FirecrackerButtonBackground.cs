@@ -7,7 +7,7 @@ namespace Sleigh
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class FirecrackerButtonBackground : MaskableGraphic
     {
-        [System.NonSerialized] public int tier;
+        [HideInInspector] public int tier;
         float highlight;
         bool hovered, pressed;
         RectTransform buttonRoot;

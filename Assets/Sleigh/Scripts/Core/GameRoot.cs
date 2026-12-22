@@ -323,7 +323,7 @@ namespace Sleigh
                 });
             }
             // Retain the five authored controls and their scene references.
-            if (!bg.Find("FestivalLanternStreet"))
+            if (!authored || !bg.Find("FestivalLanternStreet"))
             {
                 Scenery("FestivalLanternStreet", Hex(0xdfc8d4));
                 var sparks = bg.GetComponentInChildren<SpringFestivalMenu>();
@@ -332,6 +332,9 @@ namespace Sleigh
                 FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, 482, 331, 126, 13, Hex(0x231323, .7f));
                 var hero = Sprite(world, "Claus", DB.CharacterArt("mrs"), 121, 337);
                 var foe = Sprite(world, "Enemy", "santa", 545, 337);
+                // Sprite.Create produces transient frames. The saved actors draw
+                // from their joint atlas instead, using their serialized keys.
+                if (!Application.isPlaying) hero.sprite = foe.sprite = null;
                 if (stage.actorFlashMaterials?.Length > 0) hero.material = foe.material = stage.actorFlashMaterials[0];
             }
             titleView.Bind(() => Navigate(ShowCharacters), () => ShowSaveSlots(false), ShowHelp, ShowSettings, () => OpenLedger());
