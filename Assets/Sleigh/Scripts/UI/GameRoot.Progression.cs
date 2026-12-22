@@ -41,28 +41,49 @@ namespace Sleigh
                 PlayPoem(new[] { poem.ToArray() }, () => ShowEnding(true, true)); return;
             }
             if (!victory) Rect(bg, 0, 0, 640, 360, Hex(0x1f1031, .48f));
-            FestivalInlay.Draw(ui, FestivalInlay.Style.Badge, 160, 31, 320, 40, Hex(0x271526));
-            Label(ui, 30, 40, 580, victory ? run.secret ? "A TRULY NICE CHRISTMAS!" : "MERRY CHRISTMAS!" : "GAME HO-HO-HOVER!", 1.6f, victory ? Gold : Pink, 1);
-            float heroX = victory ? 134 : 165;
-            FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, heroX - 66, 273, 132, 16, Hex(0x271320, .52f));
+            var theme = victory ? Hex(0x9a2334) : Hex(0x46304d);
+            FestivalInlay.Draw(ui, FestivalInlay.Style.Ribbon, 128, 28, 384, 48, theme);
+            Label(ui, 168, 41, 304, victory ? run.secret ? "A TRULY NICE CHRISTMAS!" : "MERRY CHRISTMAS!" : "GAME HO-HO-HOVER!",
+                1.58f, victory ? Hex(0xffecaf) : White, 1);
+            float heroX = victory ? 120 : 167;
+            FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, heroX - 67, 272, 134, 16, Hex(0x271320, .56f));
             Sprite(world, "Claus", DB.CharacterArt(run.character), heroX, 280, 1.48f);
+            float left = victory ? 207 : 270;
+            var scroll = PanelBox(ui, left, victory ? 122 : 99, 226, victory ? 171 : 180, victory ? Gold : Muted);
+            Appear(scroll);
+            void Stat(int y, string icon, string text, string value)
+            {
+                Sprite(scroll, "Icon", icon, 22, y + 6, .92f);
+                Label(scroll, 39, y, 96, text, 1, White);
+                Label(scroll, 129, y, 78, value, 1, victory ? Hex(0xffdb84) : Hex(0xf4baae), 2);
+            }
             if (victory)
             {
-                int unlocked = Mathf.Min(10, run.advent + 1); if (!IsBaking) PlayerPrefs.SetInt("Sleigh.Advent", Mathf.Max(PlayerPrefs.GetInt("Sleigh.Advent", 0), unlocked));
-                FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, 450, 273, 132, 16, Hex(0x271320, .52f));
-                Sprite(world, "Enemy", "santa", 516, 280, 1.28f);
-                FestivalInlay.Draw(ui, FestivalInlay.Style.Badge, 112, 81, 416, 44, Hex(0x251528, .95f));
-                PanelBox(ui, 214, 142, 212, 130, Gold);
-                Label(ui, 118, 92, 404, run.secret ? "The list is torn. Every friend you were kind to\ncame to help. Santa remembers who he is." : "The coal falls away. Santa is himself again.\nChristmas Day is safe.", .85f, White, 1, true).lineGap = 3;
-                Label(ui, 225, 157, 190, "Spirit: " + run.spirit + " / " + run.SpiritName + "\nGifts left: " + run.stats.left + "\nWishes granted: " + run.stats.wishes + "\nDefeated: " + run.stats.kills + "\nBefriended: " + run.stats.charmed + "\nAdvent " + unlocked + " unlocked!", 1, Gold, 1).lineGap = 6;
+                int unlocked = Mathf.Min(10, run.advent + 1);
+                if (!IsBaking) PlayerPrefs.SetInt("Sleigh.Advent", Mathf.Max(PlayerPrefs.GetInt("Sleigh.Advent", 0), unlocked));
+                FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, 455, 273, 132, 16, Hex(0x271320, .52f));
+                Sprite(world, "Enemy", "santa", 521, 280, 1.28f);
+                var poem = Label(ui, 103, 80, 434, run.secret ? "The list is torn. Every friend you were kind to\ncame to help. Santa remembers who he is." : "The coal falls away. Santa is himself again.\nChristmas Day is safe.", 1, White, 1, true);
+                poem.outlined = true; poem.lineGap = 4;
+                Stat(15, "tree", "年味", run.spirit + "  " + run.SpiritName);
+                Stat(39, "gift", "留下年礼", run.stats.left.ToString());
+                Stat(63, "ledger", "实现愿望", run.stats.wishes.ToString());
+                Stat(87, "sword", "击败", run.stats.kills.ToString());
+                Stat(111, "heart", "结交", run.stats.charmed.ToString());
+                FestivalInlay.Draw(scroll, FestivalInlay.Style.Rule, 16, 131, 194, 5, Hex(0xa45443));
+                Label(scroll, 12, 143, 202, "Advent " + unlocked + " unlocked!", 1, Green, 1);
             }
             else
             {
-                PanelBox(ui, 260, 109, 234, 127, Pink);
-                Label(ui, 275, 135, 204, "Nights survived: " + run.night + " of 24\nMonsters defeated: " + run.stats.kills + "\nGifts left for children: " + run.stats.left + "\nSpirit given: " + run.stats.joy, 1, White, 1, true).lineGap = 9;
+                Label(scroll, 12, 15, 202, "守岁记录", 1.15f, Gold, 1);
+                FestivalInlay.Draw(scroll, FestivalInlay.Style.Rule, 16, 38, 194, 5, Hex(0xa45443));
+                Stat(55, "ledger", "走过岁程", run.night + " / 24");
+                Stat(85, "sword", "击败怪物", run.stats.kills.ToString());
+                Stat(115, "gift", "留下年礼", run.stats.left.ToString());
+                Stat(145, "tree", "带来的年味", run.stats.joy.ToString());
             }
-            if (victory) Button(ui, 240, 315, 160, 25, "THE END", ShowTitle, Hex(0x1c5a3a));
-            else { Button(ui, 150, 308, 160, 24, "TRY AGAIN", ShowCharacters, Hex(0x8e1d2b)); Button(ui, 330, 308, 160, 24, "TITLE", ShowTitle); }
+            if (victory) Button(ui, 257, 310, 126, 28, "THE END", ShowTitle, Hex(0x1c5a3a));
+            else { Button(ui, 183, 306, 126, 28, "TRY AGAIN", ShowCharacters, Hex(0x8e1d2b)); Button(ui, 331, 306, 126, 28, "TITLE", ShowTitle); }
         }
     }
 }

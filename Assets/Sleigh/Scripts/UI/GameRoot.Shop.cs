@@ -27,41 +27,67 @@ namespace Sleigh
                 rewrapPrice = Battle.Round(75 * discount); donatePrice = Battle.Round(40 * discount);
             }
             NewScreen("Shop"); Scenery("FestivalLanternStreet", Hex(0x94727d)); Hud();
-            PanelBox(ui, 170, 54, 468, 271, Hex(0xbc8050));
-            Rect(ui, 181, 177, 445, 1, Hex(0x885145));
-            Rect(ui, 181, 255, 445, 1, Hex(0x885145));
-            FestivalInlay.Draw(ui, FestivalInlay.Style.Badge, 31, 68, 113, 25, Hex(0x29182a, .96f));
-            Label(ui, 32, 73, 111, "年货铺", 1.15f, Gold, 1);
-            FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, 49, 309, 96, 12, Hex(0x1e1221, .6f));
-            Sprite(world, "Enemy", "witch", 98, 315, 1);
-            var welcome = PanelBox(ui, 23, 137, 130, 54, Hex(0xd99857));
-            Label(welcome, 10, 12, 110, "欢迎光临年货铺！\n年礼都是手工制作。", .94f, White, 1, true);
-            Label(ui, 184, 183, 100, "遗物", .92f, Gold);
-            Label(ui, 367, 183, 100, "年节补给", .92f, Gold);
-            Label(ui, 184, 258, 96, "年礼配件", .92f, Gold);
-            Label(ui, 344, 276, 268, "升级年礼，或捐赠压岁钱获得6点年味。", .85f, Muted, 0, true);
+            var counter = PanelBox(ui, 155, 55, 477, 256, Hex(0xd99b56));
+            FestivalInlay.Draw(counter, FestivalInlay.Style.Rule, 15, 126, 447, 5, Hex(0xb25849));
+            FestivalInlay.Draw(ui, FestivalInlay.Style.Ribbon, 9, 63, 140, 36, Hex(0x9e2836));
+            Label(ui, 28, 72, 101, "年货铺", 1.23f, White, 1);
+            FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, 35, 216, 96, 12, Hex(0x1e1221, .6f));
+            Sprite(world, "Enemy", "witch", 83, 222, .95f);
+            Label(ui, 10, 107, 140, "年礼都是手工制作。", .96f, White, 1).outlined = true;
+            Label(ui, 169, 191, 165, "遗物", 1, Gold, 1);
+            Label(ui, 339, 191, 166, "年节补给", 1, Gold, 1);
+            Label(ui, 509, 191, 110, "年礼配件", 1, Gold, 1);
+            Rect(ui, 336, 194, 1, 101, Hex(0x79404a));
+            Rect(ui, 506, 194, 1, 101, Hex(0x79404a));
+            Label(ui, 164, 326, 343, "捐赠压岁钱获得6点年味。", .95f, White).outlined = true;
             int gi = 0, ri = 0, pi = 0, ti = 0;
             foreach (var item in shopItems)
             {
                 float x, y; RectTransform root; string desc, title;
-                if (item.type == "gift") { x = 181 + gi++ * 84; y = 65; var g = new Gift { Id = item.id, Uid = -1 }; root = Card(ui, g, x, y); title = g.Name; desc = GiftTip(g); }
+                bool isCard = item.type == "gift";
+                int centre;
+                if (isCard)
+                {
+                    centre = 207 + gi++ * 93;
+                    x = centre - 33; y = 68;
+                    var g = new Gift { Id = item.id, Uid = -1 };
+                    root = Card(ui, g, x, y);
+                    title = g.Name; desc = CompareTip(g, null);
+                }
                 else
                 {
-                    x = item.type == "relic" ? 194 + ri++ * 54 : item.type == "potion" ? 374 + pi++ * 44 : 194 + ti++ * 54;
-                    y = item.type == "part" ? 270 : 198;
+                    centre = item.type == "relic" ? 195 + ri++ * 55 : item.type == "potion" ? 365 + pi++ * 56 : 536 + ti++ * 55;
+                    x = centre - 25; y = 211;
                     var d = item.type == "relic" ? DB.Relics[item.id] : item.type == "potion" ? DB.Potions[item.id] : DB.Parts[item.id];
-                    title = d.name; desc = d.desc; root = Group(ui, "Shop:" + title, x, y, 34, 34); Sprite(root, "Icon", item.type + "_" + item.id, 17, 15, 1.25f);
+                    title = d.name; desc = d.desc;
+                    root = Group(ui, "Shop:" + title, x, y, 50, 76);
+                    FestivalInlay.Draw(root, FestivalInlay.Style.Shadow, 9, 27, 32, 7, Hex(0x170f20, .64f));
+                    var art = Sprite(root, "Icon", item.type + "_" + item.id, 25, 15, 1.44f);
+                    if (art) SleighMotion.Add(art.rectTransform, SleighMotion.Style.Float, 1, 2.5f, x);
+                    var label = Label(root, 0, 36, 50, title, .9f, White, 1, true);
+                    label.lineGap = 1;
                 }
-                if (item.sold) { root.gameObject.SetActive(false); Label(ui, x, y + (item.type == "gift" ? 40 : 10), 66, "SOLD", .7f, Muted, 1); continue; }
-                if (item.type != "gift") SleighMotion.Add(root, SleighMotion.Style.Float, 1.5f, 2.5f, x);
-                float width = item.type == "gift" ? 66 : 34, height = item.type == "gift" ? 88 : 34;
-                var h = Hot(root, 0, 0, width, height + 20, () => Buy(item)); BindTip(h, title, desc + "\n\n" + item.price + " Cookies");
-                float priceY = height + (item.type == "part" ? 6 : 10);
-                Sprite(root, "Icon", "coin", width / 2 - 14, priceY, .8f); Label(root, width / 2 - 5, priceY - 6, 40, item.price.ToString(), .8f, run.cookies >= item.price ? Gold : Pink);
+                if (item.sold)
+                {
+                    root.gameObject.SetActive(false);
+                    Label(ui, centre - 24, y + (isCard ? 40 : 24), 48, "SOLD", 1, Muted, 1);
+                    continue;
+                }
+                bool enough = run.cookies >= item.price;
+                float w = isCard ? 66 : 50, h = isCard ? 109 : 83;
+                var hsp = Hot(root, 0, 0, w, h, () => Buy(item));
+                var focus = FestivalInlay.Draw(root, FestivalInlay.Style.Focus, -2, -2, w + 4, h + 4, enough ? Gold : Pink);
+                focus.gameObject.SetActive(false);
+                hsp.enter = () => { focus.gameObject.SetActive(true); sound.Play("hover"); };
+                hsp.exit = () => { if (focus) focus.gameObject.SetActive(false); };
+                BindTip(hsp, title, desc + "\n\n" + (enough ? item.price + " 压岁钱" : "还差 " + (item.price - run.cookies) + " 压岁钱"));
+                float priceY = isCard ? 99 : 73;
+                Sprite(root, "Icon", "coin", w / 2 - 12, priceY, .86f);
+                Label(root, w / 2 - 4, priceY - 6, 29, item.price.ToString(), 1, enough ? Gold : Pink);
             }
-            Button(ui, 520, 200, 112, 22, "REWRAP " + rewrapPrice, () => OpenGiftPicker("REWRAP A GIFT", run.bag.Where(x => x.CanUpgrade).ToList(), g => { if (run.Spend(rewrapPrice)) { g.Upgrade = true; shopRewrapped = true; ShowShop(false); } }), Hex(0x1c5a3a), !shopRewrapped && run.cookies >= rewrapPrice && run.bag.Any(x => x.CanUpgrade));
-            Button(ui, 520, 231, 112, 22, "DONATE " + donatePrice, () => { if (run.Spend(donatePrice)) { run.AddSpirit(6); donatePrice += 20; ShowShop(false); } }, Hex(0xa8741f), run.cookies >= donatePrice);
-            Button(ui, 520, 326, 112, 24, "LEAVE >", FinishNode, Hex(0x8e1d2b));
+            Button(ui, 16, 237, 127, 28, "REWRAP " + rewrapPrice, () => OpenGiftPicker("REWRAP A GIFT", run.bag.Where(x => x.CanUpgrade).ToList(), g => { if (run.Spend(rewrapPrice)) { g.Upgrade = true; shopRewrapped = true; ShowShop(false); } }), Hex(0x1c5a3a), !shopRewrapped && run.cookies >= rewrapPrice && run.bag.Any(x => x.CanUpgrade));
+            Button(ui, 16, 274, 127, 28, "DONATE " + donatePrice, () => { if (run.Spend(donatePrice)) { run.AddSpirit(6); donatePrice += 20; ShowShop(false); } }, Hex(0xa8741f), run.cookies >= donatePrice);
+            Button(ui, 518, 319, 111, 27, "LEAVE >", FinishNode, Hex(0x8e1d2b));
         }
         void Buy(ShopItem item)
         {

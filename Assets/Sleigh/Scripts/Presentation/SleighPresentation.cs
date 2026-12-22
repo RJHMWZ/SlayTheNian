@@ -9,6 +9,14 @@ namespace Sleigh
     public partial class GameRoot
     {
         PixelLabel hudHp, hudCookies, hudSpirit;
+        Image hudLife;
+        void LifeGauge(int hp, int max)
+        {
+            if (!hudLife) return;
+            float life = Mathf.Clamp01((float)hp / Mathf.Max(1, max));
+            hudLife.rectTransform.sizeDelta = new Vector2(Mathf.Round(64 * life), 3);
+            hudLife.color = life <= .25f ? Hex(0xff923e) : Hex(0xf65c58);
+        }
         float ambientTimer, ambientFireTimer, mapTarget, mapFling, lastMapDrag;
         RectTransform floatingRelic;
         Gift previewGift;
@@ -19,6 +27,7 @@ namespace Sleigh
         {
             if (!usingVisualNumbers || run == null) return;
             if (hudHp) hudHp.Set(Mathf.Max(0, viewHp) + "/" + viewMaxHp);
+            LifeGauge(viewHp, viewMaxHp);
             if (hudCookies) hudCookies.Set(viewCookies.ToString());
             if (hudSpirit) { string tier = viewSpirit >= 90 ? "Jolly" : viewSpirit >= 70 ? "Festive" : viewSpirit >= 50 ? "Merry" : viewSpirit >= 25 ? "Fading" : "Grim"; hudSpirit.Set("SPIRIT " + viewSpirit + " " + tier); hudSpirit.color = viewSpirit >= 50 ? Green : Pink; }
         }
@@ -73,7 +82,7 @@ namespace Sleigh
                     // Keep health readable when a hand slot rises over a combatant.
                     Vector2 offset = !covered ? Vector2.zero : a.unit.IsPlayer ?
                         new Vector2(raised.x < a.x ? 84 : -84, 0) :
-                        new Vector2(0, Mathf.Max(113, a.Height + 23) + 33);
+                        new Vector2(0, Mathf.Max(113, a.Height + 23) + (a.hasStatus ? 54 : 36));
                     a.meters.anchoredPosition = offset;
                 }
                 if (a.hud) a.hud.anchoredPosition = new Vector2(Mathf.Round(a.x + a.laneShift), -232);
@@ -111,7 +120,7 @@ namespace Sleigh
                 bool pulse = v.gleamUntil > Time.unscaledTime;
                 bool lit = !hidden && (hover == i || pulse);
                 if (v.light.gameObject.activeSelf != lit) v.light.gameObject.SetActive(lit);
-                float opacity = hidden ? 0 : v.playable || i == hover ? 1 : .86f;
+                float opacity = hidden || v.faceDown ? 0 : v.playable || i == hover ? 1 : .86f;
                 if (v.opacity.alpha != opacity) v.opacity.alpha = opacity;
                 if (!v.drawing)
                 {
@@ -138,7 +147,7 @@ namespace Sleigh
                 var pos = new Vector2(v.x, -v.y);
                 var rot = Quaternion.Euler(0, 0, v.rotation);
                 v.root.anchoredPosition = pos;
-                v.root.localScale = Vector3.one * v.scale;
+                v.root.localScale = new Vector3(v.scale * v.flip, v.scale, 1);
                 v.root.localRotation = rot;
                 v.slotReady = ready; v.slotCount = slots;
 
@@ -218,6 +227,12 @@ namespace Sleigh
             }
             if (previewGift != selectedGift || selectedGift != null && previewPart != selectedGift.ToyPart)
             {
+                if (previewGift != null && previewBaseDamage > 0 && handViews.TryGetValue(previewGift.Uid, out var oldCard))
+                {
+                    var stat = oldCard.root.Find("Gift value");
+                    if (stat) StatText(stat.GetComponent<PixelLabel>(), previewBaseDamage,
+                        battle.DamageCalc(Display(battle.Player), null, previewBaseDamage), Hits(previewGift));
+                }
                 previewGift = selectedGift; previewPart = selectedGift?.ToyPart; previewBaseDamage = 0;
                 if (selectedGift != null)
                 {
@@ -236,7 +251,7 @@ namespace Sleigh
                 {
                     bool here = selectedGift.Def.target == "e" && pair.Key == aim;
                     if (previewBaseDamage > 0 && (here || selectedGift.Def.target == "a" && selectedGift.Id != "baubles" && InPlayArea(point)))
-                        damage = Mathf.Max(0, battle.DamageCalc(Display(battle.Player), u, previewBaseDamage) * (selectedGift.Id == "stampede" ? 3 : 1) - u.Block);
+                        damage = Mathf.Max(0, battle.DamageCalc(Display(battle.Player), u, previewBaseDamage) * Hits(selectedGift) - u.Block);
                     if (here) estimate = damage;
                     var entry = Ledger.Get(u.Id); bool rawLove = LikeMatches(u.Love, selectedGift); loved = rawLove && (entry.love || u.Id == "santa"); hated = !rawLove && LikeMatches(u.Hate, selectedGift) && (entry.hate || u.Id == "santa");
                     if (here) pip = (loved ? 2 : 0) - (hated ? 1 : 0) + (selectedGift.ToyPart == "ribbon" ? 1 : 0); else if (aim != null && hated) pip = -1;
@@ -260,6 +275,13 @@ namespace Sleigh
             if (warning) return;
             if (aim != aimUnit || estimate != aimDamage || !on || aim == null)
             {
+                if (on && selectedGift != null && previewBaseDamage > 0 && (aim != aimUnit || estimate != aimDamage))
+                {
+                    var face = dragGhost ? dragGhost : handViews.TryGetValue(selectedGift.Uid, out var picked) ? picked.root : null;
+                    var stat = face ? face.Find("Gift value") : null;
+                    if (stat) StatText(stat.GetComponent<PixelLabel>(), previewBaseDamage,
+                        battle.DamageCalc(Display(battle.Player), aim == null ? null : Display(aim), previewBaseDamage), Hits(selectedGift));
+                }
                 aimUnit = aim; aimDamage = estimate;
                 aimLabel.color = on && aim == null && dragGhost && inField ? Pink : Gold;
                 aimLabel.Set(dragGhost && !inField ? "向上拖动出牌"
@@ -273,14 +295,22 @@ namespace Sleigh
         void Appear(RectTransform rect, float delay = 0, bool scale = false)
         {
             if (!rect) return; var cg = PixelUI.Ensure<CanvasGroup>(rect);
-            if (!Application.isPlaying) { cg.alpha = 1; return; }
+            if (!Application.isPlaying || IsBaking || reduceMotion) { cg.alpha = 1; return; }
             StartCoroutine(Appearance(rect, cg, delay, scale));
         }
         IEnumerator Appearance(RectTransform rect, CanvasGroup cg, float delay, bool scale)
         {
             Vector2 origin = rect.anchoredPosition; Vector3 size = rect.localScale; cg.alpha = 0;
+            var slot = rect.GetComponent<PixelPoolElement>();
+            int generation = slot ? slot.generation : 0;
             if (delay > 0) yield return Wait(delay);
-            yield return Tween(.35f, p => { cg.alpha = p; rect.anchoredPosition = origin + (reduceMotion ? Vector2.zero : Vector2.down * 8 * (1 - EaseOut(p))); if (scale) rect.localScale = reduceMotion ? size : size * Mathf.Lerp(.92f, 1, BackOut(p)); });
+            yield return Tween(rect == modal ? .13f : .23f, p =>
+            {
+                if (!rect || !rect.gameObject.activeSelf || slot && slot.generation != generation) return;
+                cg.alpha = Mathf.Min(1, p * 1.4f);
+                if (rect != modal) rect.anchoredPosition = origin + Vector2.down * Mathf.Round(6 * (1 - EaseOut(p)));
+                if (scale) rect.localScale = size * Mathf.LerpUnclamped(.94f, 1, BackOut(p));
+            });
         }
         void DragMap(float delta)
         { MoveMap(delta); mapFling = Mathf.Clamp(delta / Mathf.Max(.01f, Time.unscaledDeltaTime), -1200, 1200); lastMapDrag = Time.unscaledTime; }

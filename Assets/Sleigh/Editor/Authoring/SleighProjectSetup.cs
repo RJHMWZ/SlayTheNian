@@ -20,7 +20,9 @@ namespace Sleigh.Editor
             if (!assetPath.StartsWith("Assets/Sleigh/Resources/Sleigh/Art/", StringComparison.Ordinal)) return;
             var t = (TextureImporter)assetImporter;
             // Generated atlases use explicit UV rectangles, not a single imported sprite.
-            t.textureType = assetPath.EndsWith("Atlas.png", StringComparison.Ordinal) ? TextureImporterType.Default : TextureImporterType.Sprite;
+            bool atlas = assetPath.EndsWith("Atlas.png", StringComparison.Ordinal)
+                || assetPath.EndsWith("/ActorJoints.png", StringComparison.Ordinal);
+            t.textureType = atlas ? TextureImporterType.Default : TextureImporterType.Sprite;
             if (t.textureType == TextureImporterType.Sprite) t.spriteImportMode = SpriteImportMode.Single;
             t.spritePixelsPerUnit = 1; t.filterMode = FilterMode.Point; t.mipmapEnabled = false;
             t.textureCompression = TextureImporterCompression.Uncompressed; t.npotScale = TextureImporterNPOTScale.None;

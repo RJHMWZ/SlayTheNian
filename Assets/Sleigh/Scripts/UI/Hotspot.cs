@@ -10,14 +10,14 @@ namespace Sleigh
     {
         public Action click, enter, exit;
         public Action<bool> press;
-        public Action<PointerEventData> beginDrag, drag, endDrag;
+        public Action<PointerEventData> pointDown, beginDrag, drag, endDrag;
         public bool enabledAction = true;
         public bool hovered;
         bool pointerDown, wasDragged;
         public bool IsPressed => pointerDown;
         int activePointer;
         public void ClearBindings()
-        { ResetInput(); click = enter = exit = null; press = null; beginDrag = drag = endDrag = null; enabledAction = true; wasDragged = false; }
+        { ResetInput(); click = enter = exit = null; press = null; pointDown = beginDrag = drag = endDrag = null; enabledAction = true; wasDragged = false; }
         void ResetInput()
         {
             bool held = pointerDown, over = hovered; pointerDown = hovered = false;
@@ -29,7 +29,7 @@ namespace Sleigh
         public void OnPointerDown(PointerEventData e)
         {
             if (!enabledAction || pointerDown || e.button != PointerEventData.InputButton.Left) return;
-            activePointer = e.pointerId; pointerDown = true; wasDragged = false; press?.Invoke(true);
+            activePointer = e.pointerId; pointerDown = true; wasDragged = false; press?.Invoke(true); pointDown?.Invoke(e);
         }
         public void OnPointerUp(PointerEventData e)
         {

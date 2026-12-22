@@ -37,12 +37,12 @@ namespace Sleigh
         {
             text = Chinese.Text(text);
             var r = Acquire(p, "Label", "Text:" + (text ?? ""), x, y, w, 16 + PixelLabel.Lines(text, w, scale, wrap).Count * 12 * scale);
-            var l = PixelUI.Ensure<PixelLabel>(r); l.text = text; l.fontScale = scale; l.color = color ?? White; l.align = align; l.wrap = wrap; l.shadow = true; l.outlined = false; l.lineGap = 0; l.raycastTarget = false; l.SetVerticesDirty(); return l;
+            var l = PixelUI.Ensure<PixelLabel>(r); l.text = text; l.fontScale = scale; l.color = color ?? White; l.align = align; l.wrap = wrap; l.shadow = true; l.outlined = false; l.lineGap = 0; l.numberInk = Color.clear; l.raycastTarget = false; l.SetVerticesDirty(); return l;
         }
         public static RectTransform PanelBox(Transform p, float x, float y, float w, float h, Color? trim = null)
         {
             var r = Acquire(p, "Panel", "Panel", x, y, w, h);
-            FestivalInlay.Draw(r, FestivalInlay.Style.Panel, 0, 0, w, h, trim ?? Hex(0xa8564b));
+            FestivalInlay.Draw(r, FestivalInlay.Style.Panel, 0, 0, w, h, trim ?? Hex(0xe09852));
             return r;
         }
         public static Hotspot Hot(Transform p, float x, float y, float w, float h, Action click, Action enter = null, Action exit = null)
@@ -51,12 +51,12 @@ namespace Sleigh
             var im = PixelUI.Ensure<Image>(r); im.sprite = null; im.color = Color.clear; im.raycastTarget = true;
             var hsp = PixelUI.Ensure<Hotspot>(im); hsp.ClearBindings(); hsp.click = click; hsp.enter = enter; hsp.exit = exit; return hsp;
         }
-        public static Hotspot Button(Transform p, float x, float y, float w, float h, string label, Action click, Color? c = null, bool enabled = true, float captionScale = .8f)
+        public static Hotspot Button(Transform p, float x, float y, float w, float h, string label, Action click, Color? c = null, bool enabled = true, float captionScale = 1)
         {
             var r = Acquire(p, "Button", "Button:" + label, x, y, w, h);
-            var im = FestivalInlay.Draw(r, FestivalInlay.Style.Key, 0, 0, w, h, c ?? Hex(0x873346));
+            var im = FestivalInlay.Draw(r, FestivalInlay.Style.Key, 0, 0, w, h, c ?? Hex(0x832c40));
             im.raycastTarget = true;
-            float margin = w >= 90 ? 13 : 2;
+            float margin = w >= 80 ? 13 : 3;
             Label(r, margin, Mathf.Round((h - 12 * captionScale) / 2) - 1, w - margin * 2, label, captionScale, enabled ? White : Muted, 1);
             var hot = PixelUI.Ensure<Hotspot>(im); hot.ClearBindings(); hot.enabledAction = enabled; hot.click = () => { SleighAudio.Instance?.Play("click"); click?.Invoke(); };
             Color normal = im.color; if (!enabled) im.color = normal * new Color(.5f, .5f, .5f, 1);

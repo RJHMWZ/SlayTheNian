@@ -9,14 +9,12 @@ namespace Sleigh
     {
         [SerializeField] Hotspot[] buttons;
         [SerializeField] PixelLabel continueCaption;
-        [SerializeField] bool showingContinue = true;
         public bool IsReady => buttons != null && buttons.Length == 5 &&
             Array.TrueForAll(buttons, button => button) && continueCaption;
 
         public void SetAuthoredButtons(Hotspot[] value)
         {
             buttons = value;
-            showingContinue = true;
             continueCaption = buttons[1].transform.parent.GetComponentInChildren<PixelLabel>(true);
         }
 
@@ -28,10 +26,25 @@ namespace Sleigh
                 var button = buttons[i];
                 var frame = (RectTransform)button.transform.parent;
                 frame.gameObject.SetActive(true);
-                // Preserve scene-authored positions, including manual layout edits.
-                if (i >= 2 && !showingContinue)
-                    frame.anchoredPosition += Vector2.down * 29;
+                // One clear primary firecracker, a jade resume scroll and
+                // three compact lacquer keys. Refit legacy baked views too.
                 var art = frame.GetComponentInChildren<FirecrackerButtonBackground>(true);
+                var caption = frame.GetComponentInChildren<PixelLabel>(true);
+                float w = i == 0 ? 194 : i == 1 ? 174 : 80;
+                float h = i == 0 ? 32 : i == 1 ? 28 : 25;
+                float cx = i < 2 ? 313 : i == 2 ? 228 : i == 3 ? 412 : 320;
+                float cy = i == 0 ? 207 : i == 1 ? 247 : 289;
+                frame.sizeDelta = art.rectTransform.sizeDelta = new Vector2(w, h);
+                frame.anchoredPosition = new Vector2(cx, -cy);
+                art.tier = i;
+                float scale = i == 0 ? 1.5f : i == 1 ? 1.18f : 1;
+                caption.fontScale = scale;
+                caption.rectTransform.anchoredPosition = new Vector2(12, -Mathf.Round((h - 12 * scale) / 2));
+                caption.rectTransform.sizeDelta = new Vector2(w - 24, h);
+                caption.SetVerticesDirty();
+                var hit = (RectTransform)button.transform;
+                hit.sizeDelta = new Vector2(w + (i < 2 ? 24 : 0), h + 2);
+                hit.anchoredPosition = new Vector2(i < 2 ? -4 : 0, 1);
                 var action = actions[i];
                 button.ClearBindings(); art.ResetInteraction();
                 button.click = () => { SleighAudio.Instance?.Play("click"); action?.Invoke(); };
@@ -39,7 +52,6 @@ namespace Sleigh
                 button.exit = () => art.SetHovered(false);
                 button.press = art.SetPressed;
             }
-            showingContinue = true;
             continueCaption.Set("继续冒险");
         }
     }

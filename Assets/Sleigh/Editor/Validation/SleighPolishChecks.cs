@@ -58,9 +58,52 @@ namespace Sleigh.Editor
             finally { UnityEngine.Object.DestroyImmediate(owner); }
         }
 
+        static void VerifyCardLayouts(GameRoot root)
+        {
+            var fixture = new GameObject("Card layout fixture", typeof(RectTransform));
+            var full = typeof(GameRoot).GetMethod("FullCard", Private);
+            var small = typeof(GameRoot).GetMethod("Card", Private);
+            int samples = 0;
+            try
+            {
+                foreach (var def in DB.All.gifts)
+                {
+                    var gift = new Gift { Id = def.id, Uid = -1 };
+                    int versions = gift.CanUpgrade ? 2 : 1;
+                    for (int level = 0; level < versions; level++)
+                    {
+                        gift.Upgrade = level == 1;
+                        var card = (RectTransform)full.Invoke(root, new object[] { fixture.transform, gift, 0f, 0f, null });
+                        var body = card.GetComponentsInChildren<PixelLabel>().Single(l => l.wrap);
+                        var lines = PixelLabel.Lines(body.text, body.rectTransform.rect.width, body.fontScale, true);
+                        float bottom = -body.rectTransform.anchoredPosition.y + lines.Count * (12 * body.fontScale + body.lineGap);
+                        Require(bottom <= card.rect.height - 9 && !body.text.Contains("{"), def.id + " description fits its paper field");
+                        Require(card.GetComponentsInChildren<Image>().Any(im => im.sprite && !im.raycastTarget),
+                            def.id + " full illustration and non-interactive layers");
+                        PixelUI.Release(card);
+                        var compact = (RectTransform)small.Invoke(root, new object[] { fixture.transform, gift, 0f, 0f, 1f, null });
+                        var cost = compact.Find("Gift cost");
+                        Require(def.flags.Contains("u") || cost && cost.gameObject.activeSelf &&
+                            cost.GetComponent<PixelLabel>().text == gift.Cost.ToString(), def.id + " displayed cost");
+                        Require(compact.Find("Festival card illustration") && compact.sizeDelta == new Vector2(66, 88),
+                            def.id + " compact artwork and input footprint");
+                        PixelUI.Release(compact);
+                        samples++;
+                    }
+                }
+            }
+            finally { UnityEngine.Object.Destroy(fixture); }
+            var controls = (RectTransform)typeof(GameRoot).GetField("battleControls", Private).GetValue(root);
+            var piles = controls.GetComponentsInChildren<FestivalInlay>().Where(i => i.style == FestivalInlay.Style.Pile).ToArray();
+            Require(piles.Length == 3 && piles.Select(i => i.rank).Distinct().Count() == 3 &&
+                piles.All(i => i.GetComponentInChildren<Hotspot>().click != null), "three independent deck browsers");
+            Debug.Log("FESTIVAL_CARDS_PASS: " + samples + " compact and full card pairs, descriptions, artwork, costs and deck browsers.");
+        }
+
         // Runs only inside the existing isolated Play Mode smoke test, before ending turn one.
         public static void VerifyCombatInput(GameRoot root)
         {
+            VerifyCardLayouts(root);
             var hand = (RectTransform)typeof(GameRoot).GetField("handRoot", Private).GetValue(root);
             var playable = new List<Hotspot>();
             foreach (var gift in root.battle.Hand.Where(root.battle.Playable))

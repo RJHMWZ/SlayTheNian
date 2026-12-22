@@ -6,9 +6,9 @@ namespace Sleigh
 {
     // Draw the entire frame as one UI mesh. Coordinates are in the 640 x 360 design grid.
     [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class FestivalInlay : MaskableGraphic
+    public sealed partial class FestivalInlay : MaskableGraphic
     {
-        public enum Style { Panel, Key, Gift, Shadow, Focus, Badge, Track, Contact, CardLight }
+        public enum Style { Panel, Key, Gift, Shadow, Focus, Badge, Track, Contact, CardLight, CardBack, Scroll, Ribbon, Canopy, Rule, Toggle, Energy, Pile }
         public Style style;
         public int rank;
         public bool upgraded;
@@ -60,7 +60,23 @@ namespace Sleigh
             switch (style)
             {
                 case Style.Gift:
-                    Gift(vh); break;
+                    Gift(vh, 66, 88, false); break;
+                case Style.Scroll:
+                    Gift(vh, w, h, true); break;
+                case Style.CardBack:
+                    Envelope(vh); break;
+                case Style.Ribbon:
+                    Ribbon(vh, w, h); break;
+                case Style.Canopy:
+                    Canopy(vh, w, h); break;
+                case Style.Rule:
+                    Rule(vh, w); break;
+                case Style.Toggle:
+                    Toggle(vh, w, h); break;
+                case Style.Energy:
+                    Energy(vh, w, h); break;
+                case Style.Pile:
+                    Pile(vh, w, h); break;
                 case Style.CardLight:
                     Bevel(vh, -4, 3, w + 10, h + 6, Hex(0x140f20, .18f));
                     Bevel(vh, -2, 2, w + 6, h + 4, Hex(0x130d20, .45f));
@@ -107,10 +123,15 @@ namespace Sleigh
                     Bevel(vh, 1, 1, w - 2, h - 2, color);
                     Box(vh, 3, 1, w - 6, 1, Hex(0xffdfa8, .22f));
                     Box(vh, 2, h - 4, w - 4, 3, Hex(0x280d24, .33f));
-                    if (w >= 90)
+                    if (w >= 80 && h >= 19)
                     {
-                        Diamond(vh, 6, Mathf.Floor(h / 2), Brass);
-                        Diamond(vh, w - 7, Mathf.Floor(h / 2), Brass);
+                        for (int i = 0; i < 2; i++)
+                        {
+                            float x = i == 0 ? 7 : w - 8, mid = Mathf.Floor(h / 2);
+                            Box(vh, x, 4, 1, h - 9, Hex(0xffda89, .33f));
+                            Diamond(vh, x, mid, Brass);
+                            Box(vh, x, mid, 1, 1, Light);
+                        }
                     }
                     break;
                 default:
@@ -120,6 +141,12 @@ namespace Sleigh
                     Bevel(vh, 2, 2, w - 4, h - 4, Hex(0x582838));
                     Bevel(vh, 4, 4, w - 8, h - 8, Panel);
                     Box(vh, 8, 4, w - 16, 1, Hex(0xcf7559, .45f));
+                    if (h > 60 && w > 90)
+                    {
+                        Box(vh, 15, 6, w - 30, 1, Hex(0x99534f, .29f));
+                        Box(vh, 15, h - 7, w - 30, 1, Hex(0x99534f, .29f));
+                        Corners(vh, 5, 5, w - 10, h - 10, Hex(0xc97554, .62f));
+                    }
                     for (int i = 0; i < 4; i++)
                     {
                         float x = i % 2 == 0 ? 5 : w - 6, y = i < 2 ? 5 : h - 6;
@@ -131,35 +158,6 @@ namespace Sleigh
             }
         }
 
-        void Gift(VertexHelper vh)
-        {
-            var trim = upgraded ? Hex(0xa3f3c6) : rank >= 3 && rank != 9 ? Gold : Brass;
-            Bevel(vh, 0, 2, 66, 88, Ink);
-            Bevel(vh, 0, 0, 66, 88, Ink);
-            Bevel(vh, 1, 1, 64, 86, trim);
-            Bevel(vh, 2, 2, 62, 84, color);
-            Box(vh, 5, 3, 56, 1, Hex(0xffdab0, .36f));
-            Bevel(vh, 4, 19, 58, 49, Ink);
-            Bevel(vh, 5, 20, 56, 47, Hex(0xd99a61));
-            Bevel(vh, 6, 21, 54, 45, Hex(0xffdfa4));
-            Oval(vh, 33, 43, 43, 42, Hex(0xffefcc));
-            for (int i = 0; i < 2; i++)
-            {
-                float x = i == 0 ? 8 : 57;
-                Diamond(vh, x, 23, color); Diamond(vh, x, 63, color);
-                Box(vh, x, 29, 1, 29, Hex(0xbb6343, .55f));
-                Diamond(vh, x, 44, Brass);
-            }
-            Bevel(vh, 4, 68, 58, 16, Color.Lerp(color, Ink, .42f));
-            Box(vh, 8, 68, 50, 1, trim);
-            int gems = rank > 0 && rank <= 3 ? rank : 0;
-            for (int i = 0; i < gems; i++) Diamond(vh, 33 + (i - (gems - 1) * .5f) * 6, 68, Light);
-            if (rank != 9)
-            {
-                Bevel(vh, -2, -2, 17, 18, Ink);
-                Bevel(vh, -1, -1, 15, 16, Light);
-                Bevel(vh, 0, 0, 13, 14, Hex(0x813038));
-            }
-        }
+
     }
 }

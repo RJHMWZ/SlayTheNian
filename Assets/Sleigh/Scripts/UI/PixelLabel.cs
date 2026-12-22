@@ -10,6 +10,7 @@ namespace Sleigh
         public string text=""; public float fontScale=1; public int align; public bool shadow=true,wrap;
         [System.NonSerialized] public bool outlined;
         [System.NonSerialized] public float lineGap;
+        [System.NonSerialized] public Color numberInk;
         List<string> cachedLines;
         string cachedText;
         float cachedWidth,cachedScale;
@@ -68,7 +69,8 @@ namespace Sleigh
                             Quad(vh,x,top-scale,scale*16,uv,ink);
                         }
                         if(shadow) Quad(vh,x+scale,top-scale,scale*16,uv,new Color(.015f,.015f,.035f,color.a*.9f));
-                        Quad(vh,x,top,scale*16,uv,color);
+                        Color inkColor = numberInk.a > 0 && c >= '0' && c <= '9' ? numberInk : color;
+                        Quad(vh,x,top,scale*16,uv,inkColor);
                     }
                     x+=CharWidth(c)*scale;
                 }

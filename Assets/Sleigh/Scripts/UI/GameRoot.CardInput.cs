@@ -23,17 +23,7 @@ namespace Sleigh
             return p.x >= 79 && p.x <= 543 && p.y >= 260 && p.y <= 360 ||
                    selectedGift != null && InPlayArea(p);
         }
-        static Color RarityInk(Gift gift)
-        {
-            switch (gift.Def.rarity)
-            {
-                case 2: return Hex(0x68f3db);
-                case 3: return Hex(0xffbb41);
-                case 4: return Hex(0xff90be);
-                case 9: return Hex(0xb38cd3);
-                default: return Hex(0xffe8ad);
-            }
-        }
+        static Color RarityInk(Gift gift) => FestivalInlay.Rarity(gift.Def.rarity);
         static RectTransform CardLight(RectTransform parent, Gift gift)
         {
             var light = FestivalInlay.Draw(parent, FestivalInlay.Style.CardLight, 0, 0, 66, 88, RarityInk(gift)).rectTransform;

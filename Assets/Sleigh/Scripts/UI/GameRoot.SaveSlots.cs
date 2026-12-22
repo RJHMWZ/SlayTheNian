@@ -14,7 +14,7 @@ namespace Sleigh
         void ShowSaveSlots(bool startingNew)
         {
             var m = OpenModal(startingNew ? "选择存档" : "继续冒险");
-            Label(m, 64, 42, 512, startingNew ? "选择保存位置，本次冒险会自动保存至此。最多五个存档。" : "选择要继续的冒险，也可以在空位开启新冒险。", .72f, Muted, 1);
+            Label(m, 64, 42, 512, startingNew ? "选择保存位置，本次冒险会自动保存至此。最多五个存档。" : "选择要继续的冒险，也可以在空位开启新冒险。", .94f, Muted, 1);
             for (int i = 0; i < Run.SaveSlotCount; i++)
             {
                 int slot = i; float y = 63 + i * 46;
@@ -22,7 +22,7 @@ namespace Sleigh
                 PanelBox(m, 64, y, 512, 42, saved != null && saved.CanContinue ? Gold : Muted);
                 string title = "存档 " + (slot + 1) + " · " + (saved != null ? DB.CharacterName(saved.character) : occupied ? "存档损坏" : "空存档");
                 if (saved != null) title += " · " + (saved.CanContinue ? "岁程 " + (saved.night + 1) + "/24" : saved.night >= 24 || saved.hp > 0 ? "已通关" : "冒险结束");
-                Label(m, 76, y + 5, 346, title, .8f, saved != null ? Gold : White);
+                Label(m, 76, y + 5, 346, title, .96f, saved != null ? Gold : White);
                 string detail = "可用于保存新的冒险";
                 if (saved != null)
                 {
@@ -31,7 +31,7 @@ namespace Sleigh
                     detail = "生命 " + saved.hp + "/" + saved.maxHp + " · " + time;
                 }
                 else if (occupied) detail = "无法读取，可删除或覆盖此存档";
-                Label(m, 76, y + 23, 346, detail, .65f, Muted);
+                Label(m, 76, y + 23, 346, detail, .88f, Muted);
                 if (startingNew)
                     Button(m, 434, y + 10, 126, 24, occupied ? "覆盖并开始" : "保存并开始", () =>
                     {

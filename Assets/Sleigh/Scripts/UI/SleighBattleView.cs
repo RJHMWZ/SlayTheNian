@@ -45,7 +45,7 @@ namespace Sleigh
         int viewHp, viewMaxHp, viewEnergy, viewPower, viewCookies, viewSpirit, viewDraw, viewDiscard, viewConsumed;
 
         sealed class HandVisual
-        { public Gift gift; public RectTransform root, light; public float gleamUntil; public PixelLabel cost; public RectTransform hit; public Hotspot button; public CanvasGroup opacity; public bool playable, slotReady; public int slotCount; public float x, y, rotation, scale = 1; public bool drawing; }
+        { public Gift gift; public RectTransform root, light; public float gleamUntil; public PixelLabel cost; public RectTransform hit; public Hotspot button; public CanvasGroup opacity; public bool playable, slotReady; public int slotCount; public float x, y, rotation, scale = 1; public bool drawing, faceDown; public float flip = 1; }
         sealed class ActorVisual
         {
             static readonly int FrayProperty = Shader.PropertyToID("_Fray");
@@ -53,7 +53,7 @@ namespace Sleigh
             float lastFray = float.NaN;
             static readonly int FlashProperty = Shader.PropertyToID("_Flash");
             public Unit unit, frame; public RectTransform root, hud, meters, shadow; public float nextFloat, slide, laneShift; public int floatLane, numberLane, reaction; public float numberUntil;
-            public bool restoring;
+            public bool restoring, hasStatus;
             public Image art, ghostFill, healthFill, healthEdge, previewFill;
             public Image[] hearts, pips, pipPreview; public PixelLabel hpLabel, intentLabel, shieldLabel;
             public float x, y = 226, offsetX, offsetY, sx = 1, sy = 1, alpha = 1, flash, ghost, ghostDelay, allyWidth = 76;
@@ -262,29 +262,51 @@ namespace Sleigh
             if (handViews.TryGetValue(hover, out var hovered) && HandAvailable && !dragGhost)
             {
                 hoveredCard = hover;
-                ShowTip(hovered.gift.Name + "   " + GiftTip(hovered.gift, battle));
+                DescribeHand(hovered.gift);
             }
             priorHand.Clear();
             battleControls = Acquire(ui, "BattleControls", "Battle controls");
-            FestivalInlay.Draw(battleControls, FestivalInlay.Style.Panel, 6, 265, 67, 49, Hex(0xe7a74d));
+            FestivalInlay.Draw(battleControls, FestivalInlay.Style.Energy, 5, 261, 73, 51, Gold);
             orbLit = (usingVisualNumbers ? viewEnergy : battle.Energy) > 0;
-            energyOrb = Sprite(battleControls, "Icon", orbLit ? "orb" : "orb_empty", 24, 289, 1, true, 25, 25);
-            orbNumber = Label(battleControls, 35, 282, 32, (usingVisualNumbers ? viewEnergy : battle.Energy) + "/" + battle.MaxEnergy, 1.16f, Gold, 1);
-            BindTip(Hot(battleControls, 6, 265, 67, 49, null), "Cheer", "Spent to give gifts. Refills every turn.");
-            Sprite(battleControls, "Icon", "sack", 30, 336); drawNumber = Label(battleControls, 42, 330, 45, battle.DrawPile.Count.ToString(), 1);
-            BindTip(Hot(battleControls, 8, 317, 70, 35, () => OpenBag(battle.DrawPile.OrderBy(x => x.Name).ToList(), "IN THE SACK (random order)")), "Draw pile", "Click to view. Order is hidden.");
-            Sprite(battleControls, "Icon", "sleigh", 610, 336); discardNumber = Label(battleControls, 552, 330, 43, battle.Discard.Count.ToString(), 1, White, 2);
-            consumedNumber = Label(battleControls, 554, 316, 62, "×" + battle.Consumed.Count, .75f, Muted, 2);
-            BindTip(Hot(battleControls, 551, 314, 80, 41, () => OpenBag(battle.Discard, "IN THE SLEIGH")), "Discard pile", "Refills the Sack when it runs out.");
-            var power = Button(battleControls, 546, 258, 88, 20, DB.PowerName(run.character), PressPower, battle.Power >= 100 ? Hex(0xa8741f) : Hex(0x253262));
+            energyOrb = Sprite(battleControls, "Icon", orbLit ? "orb" : "orb_empty", 22, 281, 1, true, 21, 21);
+            orbNumber = Label(battleControls, 35, 275, 39, (usingVisualNumbers ? viewEnergy : battle.Energy) + "/" + battle.MaxEnergy, 1.27f, White, 1);
+            Label(battleControls, 33, 293, 39, "喜气", .91f, Gold, 1);
+            BindTip(Hot(battleControls, 5, 261, 73, 51, null), "Cheer", "Spent to give gifts. Refills every turn.");
+
+            PixelLabel Pile(int type, string name, float x, float y, int count, Color tint, Action click, string hint)
+            {
+                bool left = type == 0;
+                float w = left ? 73 : 92, h = left ? 34 : 21;
+                var plate = FestivalInlay.Draw(battleControls, FestivalInlay.Style.Pile, x, y, w, h, tint, type).rectTransform;
+                Label(plate, 23, left ? 11 : 5, left ? 30 : 42, name, left ? .86f : .95f, White);
+                var value = Label(plate, w - 22, left ? 10 : 4, 19, count.ToString(), 1, tint, 1);
+                var zone = Hot(plate, 0, 0, w, h, click);
+                var focus = FestivalInlay.Draw(plate, FestivalInlay.Style.Focus, 0, 0, w, h, tint);
+                focus.gameObject.SetActive(false);
+                zone.enter = () => focus.gameObject.SetActive(true);
+                zone.exit = () => { if (focus) focus.gameObject.SetActive(false); };
+                BindTip(zone, name, hint);
+                return value;
+            }
+            drawNumber = Pile(0, "抽牌堆", 5, 318, battle.DrawPile.Count, Gold,
+                () => OpenBag(battle.DrawPile.OrderBy(x => x.Name).ToList(), "抽牌堆"), "Click to view. Order is hidden.");
+            consumedNumber = Pile(2, "消耗堆", 543, 311, battle.Consumed.Count, Hex(0xf4a28f),
+                () => OpenBag(battle.Consumed, "消耗堆"), "本场战斗中已消耗的年礼。");
+            discardNumber = Pile(1, "弃牌堆", 543, 335, battle.Discard.Count, Hex(0xd6bef8),
+                () => OpenBag(battle.Discard, "弃牌堆"), "Refills the Sack when it runs out.");
+            var power = Button(battleControls, 543, 255, 92, 20, DB.PowerName(run.character), PressPower,
+                battle.Power >= 100 ? Hex(0xa8741f) : Hex(0x37305d), captionScale: .94f);
             powerButton = (RectTransform)power.transform.parent;
-            Rect(battleControls, 547, 280, 86, 3, Hex(0x253262)); powerFill = Rect(battleControls, 547, 280, (usingVisualNumbers ? viewPower : battle.Power) * .86f, 3, Pink);
+            Rect(battleControls, 546, 276, 86, 3, Hex(0x362540));
+            powerFill = Rect(battleControls, 546, 276, (usingVisualNumbers ? viewPower : battle.Power) * .86f, 3, Pink);
             string nextAid = battle.AidOrder[battle.AidIndex % battle.AidOrder.Length];
             BindTip(power, DB.PowerName(run.character) + " / " + battle.Power + "%", DB.PowerDesc(run.character) + (run.character == "rudolph" ? "\n下一位：" + DB.Enemies[nextAid].name + "\n" + DB.ZodiacAidDescription(nextAid) : ""));
-            Button(battleControls, 546, 285, 88, 24, "END TURN", RequestEndTurn, Hex(0x8e1d2b));
-            comboNumber = Label(battleControls, 10, 76, 160, comboCount >= 2 ? "GIFT COMBO x" + comboCount : "", .85f, Gold);
-            FestivalInlay.Draw(battleControls, FestivalInlay.Style.Badge, 6, 48, 58, 21, Hex(0x241629, .9f));
-            Label(battleControls, 12, 54, 140, "TURN " + battle.Turn, .75f, Muted);
+            var endTurn = Button(battleControls, 543, 282, 92, 25, "END TURN", RequestEndTurn, Hex(0xb42c33), captionScale: 1.09f);
+            BindTip(endTurn, "结束回合", "按 E 结束回合，轮到敌人行动。");
+            comboNumber = Label(battleControls, 9, 82, 158, comboCount >= 2 ? "GIFT COMBO x" + comboCount : "", .94f, Gold);
+            comboNumber.outlined = true;
+            FestivalInlay.Draw(battleControls, FestivalInlay.Style.Badge, 5, 54, 65, 22, Hex(0x4f2030, .97f));
+            Label(battleControls, 9, 59, 57, "TURN " + battle.Turn, 1, White, 1);
             aimStrip = Group(battleControls, "Aim instructions", 201, 51, 238, 24);
             FestivalInlay.Draw(aimStrip, FestivalInlay.Style.Badge, 0, 0, 238, 24, Hex(0x221323, .96f));
             aimLabel = Label(aimStrip, 5, 6, 228, "", 1, Gold, 1);
@@ -293,6 +315,33 @@ namespace Sleigh
             targetFrame.gameObject.SetActive(false);
             if (usingVisualNumbers) UpdateBattleCounters();
         }
+        void ShowStatuses(Unit frame, int page = 0)
+        {
+            const int pageSize = 6;
+            var effects = frame.Status.Where(kv => kv.Value > 0 && Array.IndexOf(DB.StatusIds, kv.Key) >= 0).ToArray();
+            int pages = Mathf.Max(1, (effects.Length + pageSize - 1) / pageSize);
+            var m = OpenModal(frame.Name + "  ·  状态");
+            var list = PanelBox(m, 65, 52, 510, 250, Hex(0xc88548));
+            for (int i = 0; i < pageSize && i + pageSize * page < effects.Length; i++)
+            {
+                var entry = effects[i + page * pageSize];
+                int id = Array.IndexOf(DB.StatusIds, entry.Key);
+                int y = 12 + 38 * i;
+                Sprite(list, "Icon", "st_" + entry.Key, 24, y + 12, 1.24f);
+                Label(list, 43, y + 6, 96, DB.StatusNames[id] + "  " + entry.Value, 1,
+                    DB.Debuff(entry.Key) ? Pink : Green);
+                Label(list, 147, y + 2, 346, DB.StatusDesc[id], .93f, White, 0, true).lineGap = 2;
+                if (i != pageSize - 1) Rect(list, 17, y + 31, 477, 1, Hex(0x633342));
+            }
+            if (pages > 1)
+            {
+                Button(m, 72, 315, 30, 25, "<", () => ShowStatuses(frame, page - 1), null, page > 0);
+                Label(m, 105, 321, 60, (page + 1) + " / " + pages, 1, Gold, 1);
+                Button(m, 170, 315, 30, 25, ">", () => ShowStatuses(frame, page + 1), null, page + 1 < pages);
+            }
+            Button(m, 265, 315, 110, 25, "BACK", CloseModal);
+        }
+
         void BuildUnitHud(ActorVisual a)
         {
             var u = a.frame = Display(a.unit);
@@ -304,15 +353,15 @@ namespace Sleigh
             if (!u.Charmed)
             {
                 p = a.meters = Acquire(a.hud, "Meters", "Health and affinity", 0, 0, 1, 1);
-                Rect(p, -30, -2, 60, 9, Hex(0x201222)); Rect(p, -28, 0, 56, 5, Hex(0x3a1018));
+                FestivalInlay.Draw(p, FestivalInlay.Style.Badge, -32, -3, 64, u.IsPlayer ? 23 : 27, Hex(0x1d1120, .96f)); Rect(p, -28, 0, 56, 5, Hex(0x3a1018));
                 a.ghostFill = Rect(p, -28, 0, 56 * Mathf.Max(0, a.ghost) / u.MaxHp, 5, Color.white);
-                a.healthFill = Rect(p, -28, 0, Mathf.Round(56 * Mathf.Max(0, u.Hp) / u.MaxHp), 5, u.Block > 0 ? Hex(0x3b86c8) : Red);
+                a.healthFill = Rect(p, -28, 0, Mathf.Round(56 * Mathf.Max(0, u.Hp) / u.MaxHp), 5, u.Block > 0 ? Hex(0x4d9ade) : u.Hp * 4 <= u.MaxHp ? Hex(0xff8834) : Hex(0xe23d48));
                 a.healthEdge = Rect(p, -28, 0, Mathf.Round(56 * Mathf.Max(0, u.Hp) / u.MaxHp), 1, Hex(0xffffff, .35f));
                 a.previewFill = Rect(p, 0, 0, 0, 5, Color.clear);
-                int textY = 8;
+                int textY = 6;
                 if (!u.IsPlayer)
                 {
-                    Rect(p, -30, 5, 60, 8, Hex(0x201222)); textY = 15;
+                    Rect(p, -30, 5, 60, 8, Hex(0x201222)); textY = 11;
                     Rect(p, -28, 7, 56, 4, Hex(0x1a1020));
                     a.pips = new Image[u.PipMax]; a.pipPreview = new Image[u.PipMax];
                     int width = u.PipMax > 0 ? Mathf.Min(10, (56 - u.PipMax + 1) / u.PipMax) : 0;
@@ -324,19 +373,43 @@ namespace Sleigh
                     }
                     if (u.PipMax == 0) { Rect(p, -28, 7, 56, 4, Hex(0x3a3a44)); for (int x = -26; x < 28; x += 6) Rect(p, x, 8, 3, 2, Hex(0x55556a)); }
                 }
-                a.hpLabel = Label(p, -46, textY, 92, Mathf.Max(0, u.Hp) + "/" + u.MaxHp, .8f, White, 1);
+                a.hpLabel = Label(p, -46, textY, 92, Mathf.Max(0, u.Hp) + "/" + u.MaxHp, .95f, White, 1);
                 a.shieldLabel = null;
-                if (u.Block > 0) { Sprite(p, "Icon", "shield", -36, 2); a.shieldLabel = Label(p, -75, -3, 34, u.Block.ToString(), 1, Ice, 2); }
+                if (u.Block > 0)
+                {
+                    FestivalInlay.Draw(p, FestivalInlay.Style.Badge, -54, -4, 23, 26, Hex(0x152544));
+                    Sprite(p, "Icon", "shield", -43, 2, .83f);
+                    a.shieldLabel = Label(p, -54, 8, 23, u.Block.ToString(), 1, Ice, 1);
+                }
                 p = a.hud;
-                int st = 0;
+                int st = 0, active = 0;
+                foreach (var entry in u.Status) if (entry.Value > 0) active++;
+                a.hasStatus = active > 0;
                 foreach (var kv in u.Status)
                 {
-                    if (kv.Value <= 0) continue; float x = -44 + st % 4 * 23, y = -21 - st / 4 * 16;
-                    FestivalInlay.Draw(p, FestivalInlay.Style.Badge, x - 3, y - 2, 21, 15, Hex(0x200f21, .92f));
-                    Sprite(p, "Icon", "st_" + kv.Key, x + 4, y + 6); Label(p, x + 9, y, 22, kv.Value.ToString(), .75f, DB.Debuff(kv.Key) ? Pink : White);
+                    if (kv.Value <= 0) continue;
+                    bool bad = DB.Debuff(kv.Key);
+                    float x = Mathf.Round((st - (Mathf.Min(4, active) - 1) * .5f) * 25) - 8;
+                    float y = u.IsPlayer ? -Mathf.Max(115, a.Height + 18) : -Mathf.Max(113, a.Height + 23) - 25;
+                    if (st == 3 && active > 4)
+                    {
+                        FestivalInlay.Draw(p, FestivalInlay.Style.Badge, x - 4, y - 2, 24, 17, Hex(0x482341));
+                        Label(p, x - 4, y, 24, "+" + (active - 3), .96f, Gold, 1);
+                        var more = Hot(p, x - 4, y - 2, 24, 17, () =>
+                        {
+                            if (selectedGift != null || powerAim || potionAim >= 0) { if (!u.IsPlayer) ClickUnit(a.unit); }
+                            else ShowStatuses(u);
+                        });
+                        BindTip(more, "全部状态", "点击查看全部增益和减益。");
+                        break;
+                    }
+                    var tint = bad ? Hex(0xffaaa4) : Hex(0xbbf1be);
+                    FestivalInlay.Draw(p, FestivalInlay.Style.Badge, x - 4, y - 2, 24, 17, bad ? Hex(0x5d1831) : Hex(0x123c38));
+                    Sprite(p, "Icon", "st_" + kv.Key, x + 3, y + 6, 1, true, 13, 13);
+                    Label(p, x + 8, y, 12, kv.Value.ToString(), .96f, tint, 1);
                     int id = Array.IndexOf(DB.StatusIds, kv.Key); if (id >= 0)
                     {
-                        var status = Hot(p, x - 3, y - 2, 21, 15, () =>
+                        var status = Hot(p, x - 4, y - 2, 24, 17, () =>
                         {
                             if (selectedGift != null || powerAim || potionAim >= 0) { if (!u.IsPlayer) ClickUnit(a.unit); }
                             else ShowItem(DB.StatusNames[id], DB.StatusDesc[id], "st_" + kv.Key);
@@ -353,9 +426,11 @@ namespace Sleigh
                 var move = !string.IsNullOrEmpty(u.Move) ? u.Def.Move(u.Move) : null;
                 string icon = u.Soft || u.Charmed ? "heart" : move != null && move.actions.Any(ac => ac.op == "atk") ? "intent_attack" : move != null && move.actions.Any(ac => ac.op == "flee") ? "intent_escape" : move != null && move.actions.Any(ac => ac.op == "def") ? "intent_defend" : "intent_buff";
                 string intent = DisplayIntent(u);
-                FestivalInlay.Draw(p, FestivalInlay.Style.Badge, intentX - 42, intentY - 7, 84, 19, Hex(0x281629, .95f));
-                Sprite(p, "Icon", icon, intentX - 32, intentY + 2);
-                a.intentLabel = Label(p, intentX - 23, intentY - 3, 61, intent, .86f, u.Charmed || u.Soft ? Pink : Gold, 1);
+                bool attacking = icon == "intent_attack", guard = icon == "intent_defend";
+                var bgInk = attacking ? Hex(0x5f1929) : guard ? Hex(0x162f50) : Hex(0x342039);
+                FestivalInlay.Draw(p, FestivalInlay.Style.Badge, intentX - 48, intentY - 8, 96, 21, bgInk);
+                Sprite(p, "Icon", icon, intentX - 37, intentY + 2);
+                a.intentLabel = Label(p, intentX - 27, intentY - 4, 70, intent, 1, u.Charmed || u.Soft ? Pink : attacking ? Hex(0xffd585) : guard ? Ice : White, 1);
                 var model = a.unit;
                 float width = u.Charmed ? a.allyWidth : Mathf.Max(60, a.Width);
                 var hot = Hot(p, -width / 2, -a.Height - 6, width, a.Height + 23, () => ClickUnit(model), () => { hoveredUnit = model; }, () => { if (hoveredUnit == model) hoveredUnit = null; });
@@ -401,7 +476,7 @@ namespace Sleigh
             {
                 if (!HandAvailable || dragGhost || v.drawing || selectedGift != null) return;
                 hoveredCard = gift.Uid;
-                ShowTip(gift.Name + "   " + GiftTip(gift, battle));
+                DescribeHand(gift);
                 sound.Play("cardHover", Mathf.Max(0, handOrder.IndexOf(v)));
             };
             hot.exit = () => { if (hoveredCard == gift.Uid) { hoveredCard = int.MinValue; HideTip(); } };
@@ -563,7 +638,7 @@ namespace Sleigh
                     if (v.cost) v.cost.color = playable ? White : Pink;
                 }
             if (orbNumber) orbNumber.Set(viewEnergy + "/" + battle.MaxEnergy); if (drawNumber) drawNumber.Set(viewDraw.ToString());
-            if (discardNumber) discardNumber.Set(viewDiscard.ToString()); if (consumedNumber) consumedNumber.Set("×" + viewConsumed);
+            if (discardNumber) discardNumber.Set(viewDiscard.ToString()); if (consumedNumber) consumedNumber.Set(viewConsumed.ToString());
             if (powerFill) powerFill.rectTransform.sizeDelta = new Vector2(viewPower * .86f, 3);
             UpdateHudNumbers();
         }

@@ -7,6 +7,7 @@ namespace Sleigh
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class FirecrackerButtonBackground : MaskableGraphic
     {
+        [System.NonSerialized] public int tier;
         float highlight;
         bool hovered, pressed;
         RectTransform buttonRoot;
@@ -59,19 +60,35 @@ namespace Sleigh
         {
             vh.Clear();
             float w = rectTransform.rect.width, h = rectTransform.rect.height, cy = h * .5f;
-            var outline = Hex(0x751329);
+            var outline = tier == 1 ? Hex(0x173236) : Hex(0x751329);
             var paper = Color.Lerp(Hex(0xc62432), Hex(0xef432d), highlight);
             var gold = Color.Lerp(Hex(0xf4b73f), Hex(0xffe498), highlight);
             var light = Hex(0xffdf7e);
+            if (tier >= 2)
+            {
+                Box(vh, 2, 2, w - 4, h, Hex(0x1f1021));
+                Box(vh, 1, 2, w - 2, h - 4, gold);
+                Box(vh, 3, 0, w - 6, h, gold);
+                Box(vh, 2, 3, w - 4, h - 6, Hex(0x48192c));
+                Box(vh, 4, 1, w - 8, h - 2, Color.Lerp(Hex(0x52203a), Hex(0xa43536), highlight));
+                for (int i = 0; i < 2; i++)
+                {
+                    float x = i == 0 ? 9 : w - 10;
+                    Box(vh, x, 4, 1, h - 8, Hex(0xb45647));
+                    Diamond(vh, x, Mathf.Floor(cy), 2, gold);
+                }
+                return;
+            }
+            if (tier == 1) paper = Color.Lerp(Hex(0x195147), Hex(0x22826c), highlight);
 
             Disc(vh, 6, cy + 2, 10, cy, outline); Box(vh, 6, 2, w - 12, h, outline);
             Disc(vh, w - 6, cy + 2, 10, cy, outline);
             Disc(vh, 6, cy, 9, cy, gold); Box(vh, 6, 0, w - 12, h, paper);
             Disc(vh, w - 6, cy, 10, cy, gold);
-            Box(vh, 8, 1, w - 22, 2, Hex(0xffa15c));
-            Box(vh, 8, 3, w - 22, 2, Hex(0xff6850));
-            Box(vh, 8, h - 5, w - 22, 2, Hex(0xad1b2e));
-            Box(vh, 8, h - 3, w - 22, 2, Hex(0x8f182b));
+            Box(vh, 8, 1, w - 22, 2, tier == 1 ? Hex(0x71c9a9) : Hex(0xffa15c));
+            Box(vh, 8, 3, w - 22, 2, tier == 1 ? Hex(0x318173) : Hex(0xff6850));
+            Box(vh, 8, h - 5, w - 22, 2, tier == 1 ? Hex(0x103e3c) : Hex(0xad1b2e));
+            Box(vh, 8, h - 3, w - 22, 2, tier == 1 ? Hex(0x102939) : Hex(0x8f182b));
 
             Box(vh, 8, 0, 8, h, gold); Box(vh, 9, 1, 2, h - 2, light);
             Box(vh, 15, 1, 1, h - 2, Hex(0xbf792d));

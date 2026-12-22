@@ -12,6 +12,14 @@ namespace Sleigh
             // pull an airborne card backwards in the middle of its arc.
             float landingX = HandX(index, slots);
             float sx = generated ? 266 : 30, sy = generated ? 206 : 336;
+            RectTransform back = null;
+            if (!generated && !reduceMotion)
+            {
+                back = FestivalInlay.Draw(handRoot, FestivalInlay.Style.CardBack, 0, 0, 66, 88, Gold).rectTransform;
+                back.pivot = Vector2.one * .5f;
+                card.faceDown = true;
+                card.opacity.alpha = 0;
+            }
             yield return Tween(duration, p =>
             {
                 float t = 1 - (1 - p) * (1 - p);
@@ -20,8 +28,21 @@ namespace Sleigh
                 card.y = Mathf.Lerp(sy, 304, t) - (generated ? 21 : 45) * arc;
                 card.rotation = (generated ? -26 : 37) * (1 - t) - 8 * arc;
                 card.scale = .17f + .82f * BackOut(p);
+                if (back)
+                {
+                    card.faceDown = p < .44f;
+                    card.flip = Mathf.Max(.06f, Mathf.Abs(Mathf.Clamp((p - .44f) * 4, -1, 1)));
+                    back.gameObject.SetActive(card.faceDown);
+                    if (card.faceDown)
+                    {
+                        PoseCard(back, new Vector2(card.x, card.y), card.scale, card.rotation);
+                        back.localScale = new Vector3(card.scale * card.flip, card.scale, 1);
+                    }
+                }
             });
-            card.drawing = false;
+            if (back) Release(back);
+            card.faceDown = card.drawing = false;
+            card.flip = 1;
             if (generated)
             {
                 card.gleamUntil = Time.unscaledTime + .5f;
@@ -152,9 +173,9 @@ namespace Sleigh
             var backs = new RectTransform[3];
             for (int i = 0; i < backs.Length; i++)
             {
-                var back = FestivalInlay.Draw(fx, FestivalInlay.Style.Panel, 0, 0, 15, 20, Gold).rectTransform;
+                var back = FestivalInlay.Draw(fx, FestivalInlay.Style.CardBack, 0, 0, 66, 88, Gold).rectTransform;
                 back.pivot = new Vector2(.5f, .5f);
-                Sprite(back, "Icon", "gift", 7, 10, .72f);
+                back.localScale = Vector3.one * .21f;
                 backs[i] = back;
             }
             yield return Tween(.32f, p =>
@@ -164,7 +185,7 @@ namespace Sleigh
                     float t = Mathf.Clamp01(1.36f * p - i * .18f);
                     float a = Mathf.Sin(t * Mathf.PI);
                     PoseCard(backs[i], new Vector2(Mathf.Lerp(610, 30, t), 336 - (46 + 7 * i) * a),
-                        .65f + a * .45f, (i - 1) * 26 * a);
+                        .2f + a * .28f, (i - 1) * 26 * a);
                 }
             });
             foreach (var back in backs) Release(back);

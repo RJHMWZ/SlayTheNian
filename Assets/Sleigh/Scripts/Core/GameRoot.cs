@@ -25,7 +25,6 @@ namespace Sleigh
         public SleighStage Stage => stage;
         public string ScreenName { get; private set; }
         RectTransform area, bg, world, ui, fx, pop, modal, tip;
-        PixelLabel tipText;
         Canvas canvas;
         SleighAudio sound;
         bool busy, reduceMotion, fastEnemy, confirmEnd;
@@ -97,8 +96,9 @@ namespace Sleigh
                 Vector2 p = LocalPointer(Input.mousePosition); float height = tip.sizeDelta.y;
                 bool handTip = ScreenName == "Combat" && hoveredCard != int.MinValue && !modal;
                 float x = p.x + 18 + tip.sizeDelta.x > 636 ? p.x - tip.sizeDelta.x - 18 : p.x + 18;
-                if (handTip) x = 64;
-                float y = handTip ? 43 : p.y - height - 8;
+                if (handTip) x = 71;
+                float y = handTip ? 32 : p.y - height - 8;
+                if (!handTip && y < 30 && p.y + height < 344) y = p.y + 14;
                 tip.anchoredPosition = new Vector2(Mathf.Clamp(x, 4, 636 - tip.sizeDelta.x), -Mathf.Clamp(y, 30, Mathf.Max(30, 354 - height)));
             }
             if (stage.IsTransitioning || busy && !acceptingNext) return;
@@ -193,24 +193,44 @@ namespace Sleigh
         {
             content = Chinese.Text(content);
             if (busy && (!acceptingNext || hoveredCard == int.MinValue) || dragGhost || !modal && (selectedGift != null || powerAim || potionAim >= 0)) return;
-            if (!tip)
+            int split = content.IndexOf("\n\n", StringComparison.Ordinal);
+            string heading = split > 0 ? content.Substring(0, split) : null;
+            string body = split > 0 ? content.Substring(split + 2) : content;
+            float top = heading == null ? 10 : 29;
+            float height = top + 10 + PixelLabel.Lines(body, 244, 1, true).Count * 15;
+            var panel = TipPanel(268, height, Hex(0xd49254));
+            if (heading != null)
             {
-                tip = PanelBox(pop, 0, 0, 264, 100, Gold);
-                tipText = Label(tip, 12, 11, 240, content, 1, White, 0, true);
+                Label(panel, 12, 8, 244, heading, 1, Gold);
+                Rect(panel, 12, 24, 244, 1, Hex(0x844049));
             }
-            tipText.Set(content); float h = 26 + PixelLabel.Lines(content, 240, 1, true).Count * 12;
-            tip.sizeDelta = new Vector2(264, h);
+            Label(panel, 12, top, 244, body, 1, White, 0, true).lineGap = 3;
+        }
+
+        RectTransform TipPanel(float width, float height, Color trim)
+        {
+            if (!tip) tip = Acquire(pop, "Hint", "年礼提示");
+            else Clear(tip);
+            tip.sizeDelta = new Vector2(width, height);
+            tip.SetAsLastSibling();
             tip.gameObject.SetActive(true);
-            tip.GetComponentInChildren<FestivalInlay>().rectTransform.sizeDelta = tip.sizeDelta; tip.SetAsLastSibling();
+            FestivalInlay.Draw(tip, FestivalInlay.Style.Panel, 0, 0, width, height, trim);
+            return tip;
         }
         void HideTip() { if (tip) tip.gameObject.SetActive(false); }
         RectTransform OpenModal(string title, Action back = null, float titleScale = 1.1f)
         {
-            ResetPointerInteraction(); CloseModal(); HideTip(); modal = Group(pop, "Modal:" + title);
+            bool animate = !modal || modal.name != "Modal:" + title;
+            ResetPointerInteraction(); CloseModal(); HideTip();
+            modal = Acquire(pop, "Dialog", "Modal:" + title);
+            if (animate && !reduceMotion && !IsBaking && Application.isPlaying) Appear(modal);
             stage.CoverScreen(Rect(modal, 0, 0, 640, 360, Hex(0x1c1221, .97f), true).rectTransform);
-            Rect(modal, 40, 10, 560, 1, Hex(0x9c5148));
-            Rect(modal, 40, 352, 560, 1, Hex(0x9c5148));
-            modalBack = back ?? CloseModal; Label(modal, 30, 18, 580, title, titleScale, Gold, 1);
+            bool shortTitle = PixelLabel.Measure(Chinese.Text(title), titleScale) <= 184;
+            float width = shortTitle ? 264 : 536;
+            FestivalInlay.Draw(modal, FestivalInlay.Style.Ribbon, 320 - width / 2, 6, width, 34, Hex(0x94273a));
+            FestivalInlay.Draw(modal, FestivalInlay.Style.Rule, 42, 352, 556, 5, Hex(0x9c5148));
+            modalBack = back ?? CloseModal;
+            Label(modal, 360 - width / 2, Mathf.Round(20 - 6 * titleScale), width - 80, title, titleScale, Hex(0xffedb7), 1);
             if (tip) tip.SetAsLastSibling(); return modal;
         }
         void CloseModal() { if (modal) Release(modal); modal = null; modalBack = null; HideTip(); }
@@ -225,9 +245,14 @@ namespace Sleigh
         void Hud()
         {
             if (run == null) return;
-            Rect(ui, 0, 0, 640, 26, Hex(0x311b25, .96f)); Rect(ui, 0, 25, 640, 1, Hex(0x865044));
-            Sprite(ui, "Icon", "heart", 15, 13); hudHp = Label(ui, 26, 7, 92, run.hp + "/" + run.maxHp, .8f);
-            Sprite(ui, "Icon", "coin", 116, 13); hudCookies = Label(ui, 127, 7, 58, run.cookies.ToString(), .8f, Gold);
+            FestivalInlay.Draw(ui, FestivalInlay.Style.Canopy, 0, 0, 640, 29, White);
+            Sprite(ui, "Icon", "heart", 15, 14);
+            hudHp = Label(ui, 28, 4, 66, run.hp + "/" + run.maxHp, 1, White, 1);
+            Rect(ui, 29, 19, 64, 3, Hex(0x643039));
+            hudLife = Rect(ui, 29, 19, 64, 3, Red);
+            LifeGauge(run.hp, run.maxHp);
+            Sprite(ui, "Icon", "coin", 116, 14);
+            hudCookies = Label(ui, 128, 8, 35, run.cookies.ToString(), 1, Gold);
             for (int i = 0; i < run.potionSlots; i++)
             {
                 int slot = i; string id = run.potions[i]; float x = 184 + i * 19;
@@ -240,27 +265,34 @@ namespace Sleigh
                 Sprite(ui, "Icon", "potion_" + id, x, 13);
                 BindTip(Hot(ui, x - 8, 3, 17, 22, () => PotionMenu(slot)), DB.Potions[id].name, DB.Potions[id].desc + "\nClick to drink or discard.");
             }
-            Sprite(ui, "Icon", "tree", 274, 13);
-            hudSpirit = Label(ui, 285, 7, 140, "SPIRIT " + run.spirit + " " + run.SpiritName, .7f, run.SpiritTier >= 2 ? Green : Pink);
-            BindTip(Hot(ui, 266, 1, 159, 23, () => ShowSpirit()), "Christmas Spirit", "Fades by 1 each night.\n0-24: draw 1 fewer.\n25-49: Krampus grows stronger.\n50-69: Merry.\n70-89: +1 Cheer on turn 1.\n90-100: +1 Cheer each turn.\nLeave gifts and fulfill wishes to raise it.");
-            var bagButton = Button(ui, 435, 3, 66, 19, "", () => OpenBag(run.bag, "YOUR SACK"));
+            Sprite(ui, "Icon", "tree", 271, 14);
+            hudSpirit = Label(ui, 284, 8, 143, "SPIRIT " + run.spirit + " " + run.SpiritName, 1, run.SpiritTier >= 2 ? Green : Pink);
+            BindTip(Hot(ui, 260, 1, 159, 23, () => ShowSpirit()), "Christmas Spirit", "Fades by 1 each night.\n0-24: draw 1 fewer.\n25-49: Krampus grows stronger.\n50-69: Merry.\n70-89: +1 Cheer on turn 1.\n90-100: +1 Cheer each turn.\nLeave gifts and fulfill wishes to raise it.");
+            var bagButton = Button(ui, 423, 3, 78, 21, "", () => OpenBag(run.bag, "YOUR SACK"));
             var bagRoot = bagButton.transform.parent;
             Sprite(bagRoot, "Icon", "sack", 10, 9, 1, true, 13, 14);
-            Label(bagRoot, 20, 5, 44, "年礼 " + run.bag.Count, .7f, White, 1);
+            Label(bagRoot, 19, 5, 56, "年礼 " + run.bag.Count, .9f, White, 1);
             BindTip(bagButton, "年礼福袋", "Tab: view your permanent deck.");
-            var ledgerButton = Button(ui, 507, 3, 66, 19, "", () => OpenLedger());
+            var ledgerButton = Button(ui, 505, 3, 66, 21, "", () => OpenLedger());
             Sprite(ledgerButton.transform.parent, "Icon", "ledger", 10, 9, 1, true, 13, 13);
-            Label(ledgerButton.transform.parent, 20, 5, 44, "图鉴", .75f, White, 1);
-            var menuButton = Button(ui, 579, 3, 53, 19, "", () => ShowSettings());
+            Label(ledgerButton.transform.parent, 19, 5, 43, "图鉴", .93f, White, 1);
+            var menuButton = Button(ui, 575, 3, 60, 21, "", () => ShowSettings());
             Sprite(menuButton.transform.parent, "Icon", "menu", 10, 9, 1, true, 13, 13);
-            Label(menuButton.transform.parent, 20, 5, 31, "菜单", .75f, White, 1);
+            Label(menuButton.transform.parent, 19, 5, 37, "菜单", .93f, White, 1);
+            if (run.relics.Count > 0)
+            {
+                int columns = Mathf.Min(23, run.relics.Count);
+                FestivalInlay.Draw(ui, FestivalInlay.Style.Badge, 4, 29, 9 + 22 * columns,
+                    22 * Mathf.CeilToInt(run.relics.Count / 23f), Hex(0x251525, .85f));
+            }
             for (int i = 0; i < run.relics.Count; i++)
             {
-                var r = run.relics[i]; float x = 12 + i % 27 * 19, y = 36 + i / 27 * 18;
+                var r = run.relics[i]; float x = 18 + i % 23 * 22, y = 40 + i / 23 * 22;
                 Sprite(ui, "Icon", "relic_" + r.id, x, y);
                 BindTip(Hot(ui, x - 8, y - 8, 17, 17, () => ShowItem(DB.Relics[r.id].name, DB.Relics[r.id].desc, "relic_" + r.id)), DB.Relics[r.id].name, DB.Relics[r.id].desc);
             }
-            Label(ui, 530, 31, 100, "DEC " + Mathf.Min(24, run.night + 1) + " / 24", .7f, Muted, 2);
+            FestivalInlay.Draw(ui, FestivalInlay.Style.Badge, 533, 29, 102, 20, Hex(0x231226, .86f));
+            Label(ui, 536, 33, 96, "DEC " + Mathf.Min(24, run.night + 1) + " / 24", .94f, Hex(0xffda96), 1);
         }
         void ShowSpirit() => ShowItem("CHRISTMAS SPIRIT: " + run.spirit, "Current tier: " + run.SpiritName + ".\n\nSpirit fades every night. Leave gifts to keep Christmas alive.\n\nGrim: draw 1 fewer. Fading: Krampus grows stronger. Merry: kids still believe. Festive: +1 Cheer on the first turn. Jolly: +1 Cheer every turn.", "tree");
         void ShowItem(string title, string text, string icon)
@@ -284,7 +316,7 @@ namespace Sleigh
                     SpringFestivalMenu.MenuButton(ui, 274, 272, 76, 22, "LEDGER", null)
                 });
             }
-            // Existing scenes retain the positions and handlers of the five authored buttons.
+            // Retain the five authored controls and their scene references.
             if (!bg.Find("FestivalLanternStreet"))
             {
                 Scenery("FestivalLanternStreet", Hex(0xdfc8d4));
@@ -371,33 +403,77 @@ namespace Sleigh
         }
         void ShowSettings()
         {
-            if (busy) return; var m = OpenModal("SETTINGS", titleScale: 1.4f);
-            void volume(string name, float y, Func<float> get, Action<float> set)
+            if (busy) return;
+            var m = OpenModal("SETTINGS", titleScale: 1.35f);
+            PanelBox(m, 45, 54, 550, 241, Hex(0xe1a852));
+            Rect(m, 324, 75, 1, 200, Hex(0x82423c));
+            Label(m, 68, 69, 216, "声音与画面", 1.1f, Gold);
+            Label(m, 350, 69, 212, "战斗与操作", 1.1f, Gold);
+            Rect(m, 67, 88, 237, 1, Hex(0x804040));
+            Rect(m, 348, 88, 224, 1, Hex(0x804040));
+
+            void Volume(string name, int y, Func<float> get, Action<float> set)
             {
-                Label(m, 73, y + 4, 153, name + " " + Mathf.RoundToInt(get() * 100) + "%", 1);
-                Rect(m, 73, y + 21, 142, 3, Hex(0x673040));
-                Rect(m, 73, y + 21, 142 * get(), 3, Gold);
-                Button(m, 231, y, 30, 26, "-", () => { set(Mathf.Clamp01(get() - .1f)); ShowSettings(); }, captionScale: 1.1f);
-                Button(m, 268, y, 30, 26, "+", () => { set(Mathf.Clamp01(get() + .1f)); ShowSettings(); }, captionScale: 1.1f);
+                Label(m, 68, y, 114, name, 1, White);
+                var number = Label(m, 181, y, 45, "", 1, Gold, 2);
+                var baseBar = Rect(m, 69, y + 19, 152, 4, Hex(0x643046));
+                var fill = Rect(m, 69, y + 19, 1, 4, Hex(0xf8ac42));
+                var thumb = FestivalInlay.Draw(m, FestivalInlay.Style.Badge, 66, y + 16, 7, 10, Hex(0xffecaf));
+                void Repaint()
+                {
+                    float x = Mathf.Round(152 * get());
+                    fill.rectTransform.sizeDelta = new Vector2(x, 4);
+                    thumb.rectTransform.anchoredPosition = new Vector2(66 + x, -y - 16);
+                    number.Set(Mathf.RoundToInt(100 * get()) + "%");
+                }
+                void Change(float value)
+                {
+                    value = Mathf.Clamp01(Mathf.Round(value * 100) / 100);
+                    if (Mathf.Abs(value - get()) < .0001f) return;
+                    set(value); Repaint();
+                }
+                void Scrub(PointerEventData e)
+                {
+                    if (RectTransformUtility.ScreenPointToLocalPointInRectangle(baseBar.rectTransform,
+                        e.position, e.pressEventCamera, out var p)) Change(p.x / 152);
+                }
+                var zone = Hot(m, 64, y + 12, 163, 18, null);
+                zone.pointDown = zone.drag = Scrub;
+                Button(m, 239, y, 29, 25, "-", () => Change(get() - .1f), captionScale: 1.18f);
+                Button(m, 275, y, 29, 25, "+", () => Change(get() + .1f), captionScale: 1.18f);
+                Repaint();
             }
-            PanelBox(m, 51, 52, 268, 239, Muted);
-            PanelBox(m, 327, 52, 260, 239, Muted);
-            volume("MASTER", 72, () => sound.master, v => { sound.master = v; sound.Apply(); });
-            volume("MUSIC", 113, () => sound.musicVolume, v => { sound.musicVolume = v; sound.Apply(); });
-            volume("EFFECTS", 154, () => sound.effectsVolume, v => { sound.effectsVolume = v; sound.Apply(); });
-            volume("屏幕震动", 195, () => ShakeScale, v => { ShakeScale = v; PlayerPrefs.SetFloat("Sleigh.ShakeScale", v); });
-            volume("闪光强度", 236, () => FlashScale, v => { FlashScale = v; PlayerPrefs.SetFloat("Sleigh.FlashScale", v); });
-            void toggle(string name, int y, bool active, Action click)
+            Volume("MASTER", 99, () => sound.master, v => { sound.master = v; sound.Apply(); });
+            Volume("MUSIC", 136, () => sound.musicVolume, v => { sound.musicVolume = v; sound.Apply(); });
+            Volume("EFFECTS", 173, () => sound.effectsVolume, v => { sound.effectsVolume = v; sound.Apply(); });
+            Volume("屏幕震动", 210, () => ShakeScale, v => { ShakeScale = v; PlayerPrefs.SetFloat("Sleigh.ShakeScale", v); });
+            Volume("闪光强度", 247, () => FlashScale, v => { FlashScale = v; PlayerPrefs.SetFloat("Sleigh.FlashScale", v); });
+
+            void Toggle(string name, int y, Func<bool> get, Action click)
             {
-                Button(m, 345, y, 224, 34, name + (active ? "ON" : "OFF"), () => { click(); ShowSettings(); },
-                    active ? Hex(0x246052) : Hex(0x743247), captionScale: 1);
+                var row = FestivalInlay.Draw(m, FestivalInlay.Style.Badge, 344, y, 229, 34, Hex(0x452134));
+                Label(row.transform, 10, 11, 134, name, 1, White);
+                var state = Label(row.transform, 144, 11, 29, "", 1, White, 1);
+                var key = FestivalInlay.Draw(row.transform, FestivalInlay.Style.Toggle, 180, 7, 40, 20, Gold);
+                void Repaint()
+                {
+                    bool active = get();
+                    key.rank = active ? 1 : 0;
+                    key.color = state.color = active ? Green : Muted;
+                    key.SetVerticesDirty();
+                    state.Set(active ? "开启" : "关闭");
+                }
+                Hot(row.transform, 0, 0, 229, 34, () => { click(); Repaint(); sound.Play("click"); },
+                    () => row.color = Hex(0x643047), () => row.color = Hex(0x452134));
+                Repaint();
             }
-            toggle("MUTE: ", 74, sound.mute, () => { sound.mute = !sound.mute; sound.Apply(); });
-            toggle("REDUCE MOTION: ", 124, reduceMotion, () => { reduceMotion = !reduceMotion; PlayerPrefs.SetInt("Sleigh.ReduceMotion", reduceMotion ? 1 : 0); });
-            toggle("FAST ENEMY: ", 174, fastEnemy, () => { fastEnemy = !fastEnemy; PlayerPrefs.SetInt("Sleigh.FastEnemy", fastEnemy ? 1 : 0); });
-            toggle("CONFIRM END TURN: ", 224, confirmEnd, () => { confirmEnd = !confirmEnd; PlayerPrefs.SetInt("Sleigh.ConfirmEnd", confirmEnd ? 1 : 0); });
-            Button(m, 160, 314, 134, 28, "BACK", CloseModal, Hex(0x1c5a3a), captionScale: 1.05f);
-            if (run != null && run.active) Button(m, 314, 314, 134, 28, "TITLE", () => Confirm("Return to title? Continue resumes from the start of this night.", () => Navigate(ShowTitle)), captionScale: 1.05f);
+            Toggle("静音", 98, () => sound.mute, () => { sound.mute = !sound.mute; sound.Apply(); });
+            Toggle("减少动态效果", 146, () => reduceMotion, () => { reduceMotion = !reduceMotion; PlayerPrefs.SetInt("Sleigh.ReduceMotion", reduceMotion ? 1 : 0); });
+            Toggle("加速敌方行动", 194, () => fastEnemy, () => { fastEnemy = !fastEnemy; PlayerPrefs.SetInt("Sleigh.FastEnemy", fastEnemy ? 1 : 0); });
+            Toggle("结束回合前确认", 242, () => confirmEnd, () => { confirmEnd = !confirmEnd; PlayerPrefs.SetInt("Sleigh.ConfirmEnd", confirmEnd ? 1 : 0); });
+            bool inRun = run != null && run.active;
+            Button(m, inRun ? 185 : 260, 312, 120, 28, "BACK", CloseModal, Hex(0x1c5a48), captionScale: 1.05f);
+            if (inRun) Button(m, 335, 312, 120, 28, "TITLE", () => Confirm("Return to title? Continue resumes from the start of this night.", () => Navigate(ShowTitle)), captionScale: 1.05f);
         }
         void Confirm(string text, Action yes)
         { var m = OpenModal("ARE YOU SURE?"); Label(m, 120, 115, 400, text, 1, White, 1, true); Button(m, 170, 250, 140, 26, "YES", () => { CloseModal(); yes(); }, Hex(0x8e1d2b)); Button(m, 330, 250, 140, 26, "BACK", CloseModal); }
