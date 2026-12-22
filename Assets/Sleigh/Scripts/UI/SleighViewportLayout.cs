@@ -35,6 +35,8 @@ namespace Sleigh
             {
                 view.background.localScale = Vector3.one * cover;
                 view.background.anchoredPosition = new Vector2(320, -180) * (1 - cover) + offset;
+                var scenery = view.background.GetComponentInChildren<BattleScenery>();
+                if (scenery) scenery.AlignFloor(view.background);
             }
             overlaySize = screen / contentScale;
             overlayOrigin = new Vector2(320 - overlaySize.x * .5f, -180 + overlaySize.y * .5f) + offset;

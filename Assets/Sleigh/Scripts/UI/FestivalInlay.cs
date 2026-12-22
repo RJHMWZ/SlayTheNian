@@ -8,7 +8,7 @@ namespace Sleigh
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class FestivalInlay : MaskableGraphic
     {
-        public enum Style { Panel, Key, Gift, Shadow, Focus, Badge, Track }
+        public enum Style { Panel, Key, Gift, Shadow, Focus, Badge, Track, Contact }
         public Style style;
         public int rank;
         public bool upgraded;
@@ -64,6 +64,11 @@ namespace Sleigh
                 case Style.Shadow:
                     Oval(vh, w / 2, h / 2, w, h, color);
                     Oval(vh, w / 2, h / 2, w * .7f, h / 2, color);
+                    break;
+                case Style.Contact:
+                    Oval(vh, 3, -1, w, 12, Hex(0x120f20, .31f));
+                    Oval(vh, 0, 0, Mathf.Round(w * .76f), 8, color);
+                    Oval(vh, 0, 0, Mathf.Round(w * .56f), 4, Hex(0x100a19, .69f));
                     break;
                 case Style.Focus:
                     for (int i = 0; i < 4; i++)

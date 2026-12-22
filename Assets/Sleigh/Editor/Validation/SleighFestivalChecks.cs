@@ -54,6 +54,40 @@ namespace Sleigh.Editor
                     }
                     finally { UnityEngine.Object.DestroyImmediate(mesh); }
                 }
+                for (int night = 0; night < 24; night++)
+                {
+                    var expected = night < 8 ? BattleScenery.Location.Courtyard
+                        : night < 16 ? BattleScenery.Location.SnowQuay : BattleScenery.Location.YearPass;
+                    Require(BattleScenery.Select(night, false) == expected, "battle location " + night);
+                    Require(BattleScenery.Select(night, true) == BattleScenery.Location.Nian, "boss lighting " + night);
+                }
+                foreach (int night in new[] { 0, 8, 16, 23 })
+                {
+                    Clear(owner.transform);
+                    var bg = (RectTransform)owner.transform;
+                    var stage = BattleScenery.Mount(bg, night, night == 23);
+                    var weather = owner.GetComponentInChildren<BattleWeather>();
+                    Require(weather && !weather.raycastTarget && !stage.GetComponent<Image>().raycastTarget,
+                        "battle landscape must not intercept input");
+                    Require(weather.mainTexture.width == 256 && weather.mainTexture.height == 128, "scenery atlas");
+                    using (var vertices = new VertexHelper())
+                    {
+                        stage.Pose(2, false);
+                        stage.ModifyMesh(vertices);
+                        Require(vertices.currentVertCount > 0 && vertices.currentVertCount <= 100, "battle mesh budget");
+                        Require(stage.NearShift > stage.MidShift && stage.MidShift > stage.FarShift, "depth order");
+                        stage.Strike(-1, 1);
+                        stage.Pose(30, true);
+                        Require(stage.NearShift == 0 && stage.MidShift == 0 && stage.FarShift == 0, "still landscape");
+                    }
+                    bg.localScale = Vector3.one * 1.5f;
+                    bg.anchoredPosition = new Vector2(-160, 90);
+                    stage.AlignFloor(bg);
+                    float foot = (226 - weather.rectTransform.anchoredPosition.y) * 1.5f - 90;
+                    Require(Mathf.Abs(foot - 226) <= 1, "battle floor on non-16:9 displays");
+                    bg.localScale = Vector3.one;
+                    bg.anchoredPosition = Vector2.zero;
+                }
                 foreach (string character in new[] { "mrs", "tinsel", "rudolph" })
                 {
                     Clear(owner.transform);

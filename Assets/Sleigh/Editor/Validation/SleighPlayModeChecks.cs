@@ -180,7 +180,7 @@ namespace Sleigh.Editor
                     case 8:
                         if (root.ScreenName == "Combat" && root.battle.Kind == "boss")
                         {
-                            VerifyFestivalBackground(root, "FestivalBattleBackground");
+                            VerifyFestivalBackground(root, "YearPass");
                             Finish(true, "Title, raycasts, character choice, save panel, intro, map, ordinary battle, turn and boss startup passed.");
                         }
                         break;

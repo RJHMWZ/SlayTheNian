@@ -21,7 +21,7 @@ namespace Sleigh
         Vector2 EffectCenter(Unit unit)
         {
             if (unit != null && actors.TryGetValue(unit, out var actor))
-                return new Vector2(actor.x, 226 - Mathf.Min(110, actor.Height) * .52f);
+                return new Vector2(actor.x + actor.offsetX, actor.y + actor.offsetY - Mathf.Min(120, actor.Height) * .52f);
             return new Vector2(unit?.X ?? 150, 186);
         }
         void FestivalEffect(FestivalBattleEffects.Style style, Unit unit, float strength = 1)

@@ -158,7 +158,9 @@ namespace Sleigh
         }
         void TiledBackground(bool intro = false, bool boss = false)
         {
-            if (ScreenName == "Combat" || ScreenName == "Map" || ScreenName == "Victory" || ScreenName == "Defeat")
+            if (ScreenName == "Combat")
+                battleScenery = BattleScenery.Mount(bg, run?.night ?? 0, boss);
+            else if (ScreenName == "Map" || ScreenName == "Victory" || ScreenName == "Defeat")
             {
                 bool map = ScreenName == "Map";
                 Scenery(map ? "FestivalMapBackground" : "FestivalBattleBackground", Color.white);

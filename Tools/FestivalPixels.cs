@@ -93,6 +93,23 @@ public static class FestivalPixels
         }
     }
 
+    public static void Battle()
+    {
+        using(var props=new Bitmap(Source+"courtProps.png"))
+        using(var atlas=new Bitmap(256,128,PixelFormat.Format32bppArgb)) {
+            for(int i=0;i<6;i++) {
+                int x=i%3, y=i/3;
+                Tile(props,atlas,new Rectangle(x*512,y*512,512,512),
+                     new Rectangle(1+80*x,1+64*y,62,62));
+            }
+            // A solid texel for glints, particle trails and other untextured quads.
+            atlas.SetPixel(255,127,Color.White);
+            atlas.Save(Root+"Festival/CourtPropsAtlas.png",ImageFormat.Png);
+        }
+        Scene("snowCourt","SnowQuay");
+        Scene("passCourt","YearPass");
+    }
+
     public static void Main()
     {
         using(var nian=new Bitmap(Source+"nian.png"))
@@ -111,5 +128,6 @@ public static class FestivalPixels
         Scene("map","FestivalMapBackground");
         Scene("stage","FestivalStage");
         Scene("hearth","FestivalHearth");
+        Battle();
     }
 }

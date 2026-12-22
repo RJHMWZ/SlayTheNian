@@ -59,7 +59,7 @@ namespace Sleigh.Editor
                     && importer.npotScale == TextureImporterNPOTScale.None && importer.spritePixelsPerUnit == 1
                     && importer.textureCompression == TextureImporterCompression.Uncompressed, "pixel import settings " + path);
             }
-            foreach (var name in new[] { "FestivalLanternStreet", "FestivalBattleBackground", "FestivalStage", "FestivalHearth", "FestivalMapBackground" })
+            foreach (var name in new[] { "FestivalLanternStreet", "FestivalBattleBackground", "FestivalStage", "FestivalHearth", "FestivalMapBackground", "SnowQuay", "YearPass" })
             {
                 var scene = Resources.Load<Sprite>("Sleigh/Art/Backgrounds/" + name);
                 Require(scene && scene.rect.size == new Vector2(640, 360), "native stage size " + name);

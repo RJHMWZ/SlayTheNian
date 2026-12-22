@@ -59,7 +59,7 @@ namespace Sleigh
             }
             foreach (var a in actors.Values)
             {
-                if (a.hud) a.hud.anchoredPosition = new Vector2(a.x, -232);
+                if (a.hud) a.hud.anchoredPosition = new Vector2(Mathf.Round(a.x + a.laneShift), -232);
                 if (a.hearts != null) foreach (var h in a.hearts) if (h) { var c = h.color; c.a = a.alpha; h.color = c; }
             }
         }
@@ -137,6 +137,7 @@ namespace Sleigh
             stage.arrowRoot.gameObject.SetActive(on);
             Vector2 point = dragGhost ? dragPoint : LocalPointer(Input.mousePosition);
             Unit aim = on && (!dragGhost || InPlayArea(point)) ? TargetAt(point) : null;
+            if (battleScenery) battleScenery.LookAt(aim != null ? actors[aim].x : 320);
             bool show = on || dragGhost && !busy && !modal;
             aimStrip.gameObject.SetActive(show);
             targetFrame.gameObject.SetActive(aim != null);
@@ -155,7 +156,7 @@ namespace Sleigh
             {
                 float sx = powerAim ? 590 : potionAim >= 0 ? 184 + potionAim * 19 : handViews.TryGetValue(selectedGift.Uid, out var card) ? card.x : 326;
                 float sy = powerAim ? 268 : potionAim >= 0 ? 22 : handViews.TryGetValue(selectedGift.Uid, out var selected) ? selected.y - 44 * selected.scale : 230;
-                if (dragGhost) { sx = 310; sy = 201; }
+                if (dragGhost) { sx = AimCardCenter.x; sy = AimCardCenter.y - 29; }
                 float cx = (sx + point.x) * .5f, cy = Mathf.Min(sy, point.y) - 70;
                 for (int i = 0; i < stage.arrowDots.Length; i++)
                 {
