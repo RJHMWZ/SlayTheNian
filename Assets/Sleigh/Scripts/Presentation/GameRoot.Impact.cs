@@ -10,7 +10,7 @@ namespace Sleigh
     {
         void ContactFeedback(ActorVisual target, BattleCue cue, ImpactBeat beat)
         {
-            sound.StrikeSound(beat, false);
+            sound.StrikeSound(beat, false, cue.frame.IsPlayer);
             if (target == null) return;
             var point = EffectCenter(cue.unit);
             float force = beat.force;

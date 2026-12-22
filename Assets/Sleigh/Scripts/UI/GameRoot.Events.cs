@@ -54,7 +54,16 @@ namespace Sleigh
                 {
                     int index = i; var c = currentEvent.choices[i]; bool ok = run.cookies >= c.price && (!c.needsPotion || run.potions.Any(x => !string.IsNullOrEmpty(x)));
                     Button(p, 16, 192 + i * 26, 488, 22, (i + 1) + ". " + c.label, () =>
-                    WithDeckFeedback(() => { eventOutcome = EventRules.Resolve(run, currentEvent.id, index); RenderEvent(); HandleEventOutcome(); }), null, ok);
+                    WithDeckFeedback(() =>
+                    {
+                        int relicCount = run.relics.Count, money = run.cookies, hp = run.hp;
+                        eventOutcome = EventRules.Resolve(run, currentEvent.id, index);
+                        RenderEvent();
+                        if (run.relics.Count > relicCount) sound.Play("relic");
+                        if (run.cookies > money) sound.Play("coin");
+                        if (run.hp != hp) sound.Play(run.hp > hp ? "heal" : "hurt");
+                        HandleEventOutcome();
+                    }), null, ok);
                 }
             }
             else Button(p, 160, 244, 200, 24, eventOutcome.fight != null ? "FIGHT!" : "CONTINUE >", () =>
@@ -91,9 +100,9 @@ namespace Sleigh
             if (restMessage != null)
             { Label(ui, 462, 152, 164, restMessage, .86f, White, 0, true); Button(ui, 460, 218, 166, 24, "CONTINUE >", FinishNode, Hex(0x1c5a3a)); return; }
             int heal = Battle.Round(run.maxHp * (run.Adv(5) ? .22f : .3f)) + (run.Has("cocoapot") ? 15 : 0);
-            void finish(string message)
-            { restMessage = message; ShowRest(); sound.Play("heal"); }
-            Button(ui, 460, 140, 166, 24, "REST (+" + heal + " HP)", () => { run.Heal(heal); finish("You doze by the crackling fire. The aches fade away."); }, Hex(0x1c5a3a));
+            void finish(string message, string cue = null)
+            { restMessage = message; ShowRest(); if (cue != null) sound.Play(cue); }
+            Button(ui, 460, 140, 166, 24, "REST (+" + heal + " HP)", () => { run.Heal(heal); finish("You doze by the crackling fire. The aches fade away.", "heal"); }, Hex(0x1c5a3a));
             Button(ui, 460, 174, 166, 24, "REWRAP A GIFT", () => OpenGiftPicker("REWRAP A GIFT", run.bag.Where(x => x.CanUpgrade).ToList(), g => { g.Upgrade = true; finish("Ribbons tied, bows fluffed. Good as new."); }), null, run.bag.Any(x => x.CanUpgrade));
             Button(ui, 460, 208, 166, 24, "写下新春祝愿（年味+8）", () => { run.AddSpirit(8); finish("Dear Nick, remember the boy who carved toys for everyone?\n+8 Spirit"); }, Hex(0x8e1d2b));
         }

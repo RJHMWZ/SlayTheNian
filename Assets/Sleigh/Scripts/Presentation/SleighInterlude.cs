@@ -23,7 +23,7 @@ namespace Sleigh
             var reward = Sprite(world, "Icon", relic == null ? "coin" : "relic_" + relic, 320, 155);
             reward.rectTransform.localScale = Vector3.one * .3f;
             var cg = PixelUI.Ensure<CanvasGroup>(reward);
-            sound.Play("relic");
+            sound.Play(relic == null ? "coin" : "relic");
             yield return Tween(.9f, p => { reward.rectTransform.anchoredPosition = new Vector2(320, -Mathf.Lerp(155, 98, EaseOut(p))); reward.rectTransform.localScale = Vector3.one * Mathf.Lerp(.3f, 2, BackOut(p)); cg.alpha = Mathf.Clamp01(p * 4); });
             RevealStocking(relic); Release(buttonBlock); busy = false;
             floatingRelic = reward.rectTransform; SleighMotion.Add(reward.rectTransform, SleighMotion.Style.Float, 3, 2.2f);

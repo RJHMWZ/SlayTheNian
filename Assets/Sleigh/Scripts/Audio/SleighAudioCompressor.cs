@@ -16,7 +16,11 @@ namespace Sleigh
                 double peak = 0; for (int c = 0; c < channels; c++) peak = Math.Max(peak, Math.Abs(data[i + c]));
                 double coefficient = peak > envelope ? attack : release; envelope = coefficient * envelope + (1 - coefficient) * peak;
                 double gain = envelope > threshold ? Math.Pow(threshold / envelope, .75) : 1;
-                for (int c = 0; c < channels; c++) data[i + c] = (float)Math.Max(-.98, Math.Min(.98, data[i + c] * gain));
+                // A fast transient can beat the envelope. Bend only the last
+                // 0.2 of headroom and preserve the shape of quieter sources.
+                double crest = peak * gain;
+                if (crest > .60) gain *= (.60 + .20 * Math.Tanh((crest - .60) * 5)) / crest;
+                for (int c = 0; c < channels; c++) data[i + c] = (float)(data[i + c] * gain);
             }
         }
     }

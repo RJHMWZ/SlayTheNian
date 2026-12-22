@@ -101,8 +101,9 @@ namespace Sleigh
             {
                 energyUntil = Time.unscaledTime + .27f;
                 Burst(24, 289, Gold, 6);
+                sound.Play("spend");
             }
-            sound.Play("unwrap");
+            sound.Play("play", comboCount - 1);
             if (!attack && gift.Def.target != "e" && style != FestivalBattleEffects.Style.Guard
                 && style != FestivalBattleEffects.Style.Heal && style != FestivalBattleEffects.Style.Summon)
                 FestivalEffect(style, battle.Player);
@@ -131,6 +132,7 @@ namespace Sleigh
             Vector2 start = CardCenter(card);
             bool consume = destination == "consume", power = destination == "powerGift";
             float scale = card.localScale.x;
+            if (!power) sound.Play(consume ? "burn" : "discard");
             if (reduceMotion) yield return Tween(.11f, p => group.alpha = 1 - p);
             else yield return Tween(consume ? .33f : .25f, p =>
             {
@@ -155,7 +157,7 @@ namespace Sleigh
             var start = new Vector2(visual.x, visual.y);
             float scale = visual.scale, angle = visual.rotation;
             var surface = visual.root.GetComponent<CardSurfaceEffects>();
-            if (melt) sound.Play("fire"); else sound.Paper(handOrder.IndexOf(visual));
+            sound.Play(melt ? "burn" : "discard");
             if (!reduceMotion) yield return Tween(.21f, p =>
             {
                 visual.x = Mathf.Lerp(start.x, melt ? start.x : 610, p * p);

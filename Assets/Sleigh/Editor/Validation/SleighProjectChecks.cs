@@ -39,6 +39,9 @@ namespace Sleigh.Editor
                         Require(stage.canvas && stage.audioPlayer && stage.viewport, "baked stage bindings");
                         Require(stage.views.All(v => v.background && v.world && v.ui), "all baked screen layers");
                         Require(stage.audioPlayer.musicSources.Length == 4 && stage.audioPlayer.musicSources.All(s => s), "prebuilt music channels");
+                        var pool = stage.audioPlayer.effectVoices;
+                        Require(pool.Length >= SleighAudio.MaxEffects && pool.All(s => s && !s.playOnAwake)
+                            && pool.Distinct().Count() == pool.Length, "distinct prebuilt effect voices");
                     }
                     scenes++;
                 }
@@ -49,9 +52,18 @@ namespace Sleigh.Editor
                     objects += VerifyHierarchy(prefab); prefabs++;
                 }
                 var bank = Resources.Load<SleighAudioBank>("Sleigh/Audio/AudioBank");
-                Require(bank && bank.version == 3, "audio bank version");
+                Require(bank && bank.version == SleighSoundBaker.Version, "audio bank version");
                 Require(bank.effects.All(e => e.clips.Length > 0 && e.clips.All(c => c)), "all sound effect references");
-                Require(bank.music.All(s => s.loop), "all music references");
+                Require(bank.music.All(s => s.loop && s.loop.loadType == AudioClipLoadType.CompressedInMemory)
+                    && new HashSet<string>(bank.music.Select(s => s.id)).SetEquals(new[] { "menu", "calm", "battle", "boss", "end" }),
+                    "five compressed music masters");
+                var cues = bank.effects.ToDictionary(e => e.id);
+                foreach (var key in "cardHover pick draw seat discard burn shuffle grab play spend hit crit blockHit shatter hurt heal buff death coin relic rare win lose bossRise bossLand bossFall".Split(' '))
+                    Require(cues.ContainsKey(key) && cues[key].clips.All(c => c.samples > 0 && c.preloadAudioData),
+                        "preloaded cue " + key);
+                foreach (var key in "pick draw discard shuffle hit crit hurt shatter death".Split(' '))
+                    Require(cues[key].clips.Distinct().Count() >= 3, "distinct takes for " + key);
+                Debug.Log($"AUDIO_BANK_PASS: {bank.music.Length} tracks, {cues.Count} cues, {bank.effects.Sum(e => e.clips.Length)} samples.");
                 Require(buildScenes.All(path => AssetDatabase.LoadAssetAtPath<SceneAsset>(path)), "all enabled build scenes exist");
                 Debug.Log($"Project integrity passed: {scenes} scene(s), {buildScenes.Count} enabled build scene(s), {prefabs} resource prefabs, {objects} objects, audio bindings and no missing scripts/references.");
             }

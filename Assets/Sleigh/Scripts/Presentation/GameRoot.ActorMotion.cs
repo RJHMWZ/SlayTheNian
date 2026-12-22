@@ -159,7 +159,7 @@ namespace Sleigh
             while (stage.IsTransitioning) yield return null;
             var centre = EffectCenter(a.unit);
             stage.CameraFeedback.Focus(Shot.Entrance, centre);
-            sound.Play("windup");
+            sound.Play("bossRise");
             BattleEffects().Gather(Fx.Gong, centre, .42f);
             yield return Tween(.48f, p =>
             {
@@ -173,7 +173,8 @@ namespace Sleigh
             a.offsetX = a.offsetY = 0;
             a.Body.Show(ActorState.HeavyAttack, 1);
             Land(a, true, -1);
-            sound.Play("bell", 55);
+            sound.Play("bossLand");
+            sound.Play("bell", 79);
             yield return Wait(.09f);
             stage.CameraFeedback.Focus(Shot.Home);
             yield return Tween(.25f, a.Body.Recover);
@@ -185,6 +186,7 @@ namespace Sleigh
         {
             ++a.reaction;
             bool boss = Boss(a.frame);
+            if (reduceMotion && !a.frame.IsPlayer) sound.Play(boss ? "bossFall" : "death");
             if (a.hud) a.hud.gameObject.SetActive(false);
             float side = a.frame.IsPlayer || a.frame.Charmed ? -1 : 1;
             if (!reduceMotion)
@@ -212,12 +214,13 @@ namespace Sleigh
                 var center = EffectCenter(a.unit);
                 if (boss)
                 {
-                    sound.Play("bell", 79); sound.Play("firecracker");
+                    sound.Play("bossFall");
                     stage.CameraFeedback.Focus(Shot.Release); stage.Flash(Gold, .085f, .18f);
                     sound.Duck(.6f);
                     if (battleScenery) battleScenery.Strike(side, ShakeScale);
                 }
                 else if (finishingTarget && stage.CameraFeedback.Current == Shot.FinalBlow) stage.CameraFeedback.Focus(Shot.Home);
+                if (!boss && !a.frame.IsPlayer) sound.Play("death");
                 if (solid) BattleEffects().Footfall(new Vector2(center.x, 224), boss);
                 stage.Impact(boss ? 8 : solid ? 3 : 1, 0, side);
                 BattleEffects().Remains(center, kind, boss, side);

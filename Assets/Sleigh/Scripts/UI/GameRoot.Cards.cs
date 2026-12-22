@@ -226,6 +226,7 @@ namespace Sleigh
             Label(m, 60, 43, 520, friends ? "选择一位伙伴同行" : "选择一件年礼加入福袋", 1, Muted, 1);
             float step = Mathf.Min(168, 612f / Mathf.Max(1, ids.Length));
             float scale = Mathf.Min(1, (step - 8) / 140);
+            bool rareAnnounced = false;
             for (int i = 0; i < ids.Length; i++)
             {
                 string id = ids[i]; var g = new Gift { Id = id, Uid = -1 };
@@ -237,7 +238,9 @@ namespace Sleigh
                 var hot = Hot(card, 0, 0, 140, 228, () => { CloseModal(); WithDeckFeedback(() => pick(id)); });
                 hot.enter = () => { focus.gameObject.SetActive(true); sound.Play("cardHover"); };
                 hot.exit = () => { if (focus) focus.gameObject.SetActive(false); };
-                Appear(card, .035f * i, true);
+                bool announce = !rareAnnounced && g.Def.rarity == 3;
+                Appear(card, .035f * i, true, announce ? "rare" : null);
+                rareAnnounced |= announce;
             }
             Button(m, 265, 315, 110, 25, "SKIP", () => { CloseModal(); skip?.Invoke(); });
         }

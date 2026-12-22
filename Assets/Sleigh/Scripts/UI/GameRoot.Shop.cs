@@ -41,6 +41,7 @@ namespace Sleigh
             Rect(ui, 506, 194, 1, 101, Hex(0x79404a));
             Label(ui, 164, 326, 343, "捐赠压岁钱获得6点年味。", .95f, White).outlined = true;
             int gi = 0, ri = 0, pi = 0, ti = 0;
+            bool announceRare = generate;
             foreach (var item in shopItems)
             {
                 float x, y; RectTransform root; string desc, title;
@@ -52,6 +53,12 @@ namespace Sleigh
                     x = centre - 33; y = 68;
                     var g = new Gift { Id = item.id, Uid = -1 };
                     root = Card(ui, g, x, y);
+                    if (generate)
+                    {
+                        bool announce = announceRare && g.Def.rarity == 3;
+                        Appear(root, .036f * gi, false, announce ? "rare" : null);
+                        if (announce) announceRare = false;
+                    }
                     title = g.Name; desc = CompareTip(g, null);
                 }
                 else
@@ -78,7 +85,7 @@ namespace Sleigh
                 var hsp = Hot(root, 0, 0, w, h, () => Buy(item));
                 var focus = FestivalInlay.Draw(root, FestivalInlay.Style.Focus, -2, -2, w + 4, h + 4, enough ? Gold : Pink);
                 focus.gameObject.SetActive(false);
-                hsp.enter = () => { focus.gameObject.SetActive(true); sound.Play("hover"); };
+                hsp.enter = () => { focus.gameObject.SetActive(true); sound.Play(isCard ? "cardHover" : "hover"); };
                 hsp.exit = () => { if (focus) focus.gameObject.SetActive(false); };
                 BindTip(hsp, title, desc + "\n\n" + (enough ? item.price + " 压岁钱" : "还差 " + (item.price - run.cookies) + " 压岁钱"));
                 float priceY = isCard ? 99 : 73;
@@ -98,7 +105,7 @@ namespace Sleigh
             WithDeckFeedback(() =>
             {
                 if (item.type == "gift") run.AddGift(item.id); if (item.type == "relic") run.AddRelic(item.id); if (item.type == "potion") run.AddPotion(item.id);
-                item.sold = true; sound.Play("cookies"); ShowShop(false); Burst(116, 27, Gold, 12); Pulse(hudCookies.rectTransform);
+                item.sold = true; ShowShop(false); sound.Play(item.type == "relic" ? "relic" : "clink"); Burst(116, 27, Gold, 12); Pulse(hudCookies.rectTransform);
             });
         }
     }

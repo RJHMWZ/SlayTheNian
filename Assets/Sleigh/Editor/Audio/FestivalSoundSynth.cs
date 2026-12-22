@@ -94,6 +94,29 @@ namespace Sleigh.Editor
             }
             void Crackers(int count = 5, double gain = .14, double delay = 0)
             { for (int i = 0; i < count; i++) Crack(gain * (.65 + random.NextDouble() * .35), delay + i * .042 + random.NextDouble() * .012); }
+            // Vary the tilt and grain of the paper as it slips over another card.
+            void Brush(double delay, double length, double gain, bool closing)
+            {
+                double a = 0, b = 0, grain = 0, rate = 76 + 9 * variation;
+                Add(delay, length, t =>
+                {
+                    double p = t / length, tilt = closing ? 1 - p : p;
+                    double n = random.NextDouble() * 2 - 1;
+                    a += (n - a) * (.24 + .57 * tilt);
+                    b += (a - b) * (.04 + .06 * tilt);
+                    grain += (random.NextDouble() - .5 - grain) * .04;
+                    double rib = .76 + .21 * Math.Sin(2 * Math.PI * rate * t * (1 + tilt)) + grain;
+                    return gain * (a - b) * rib * Math.Sin(Math.PI * p) * (closing ? 1.25 - p : .65 + p);
+                });
+            }
+            // Bent membrane followed by a brass rim. The transient belongs to the footfall.
+            void LionDrum(double hz, double delay, double gain)
+            {
+                Drum(gain, delay, hz, .66);
+                Wood(hz * 4.3, gain * .43, delay, .16);
+                Gong(hz * 2.8, gain * .4, delay + .007, .94);
+                Paper(.32, gain * .55, delay, true);
+            }
             void Roar()
             {
                 double low = 0;
@@ -117,6 +140,58 @@ namespace Sleigh.Editor
                 case "pick": Paper(.07, .12); Pluck(74 + variation * 2, .12, .015, .2); break;
                 case "error": Wood(520, .17); Wood(390, .14, .09); break;
                 case "draw": Paper(.105, .22); Wood(1800, .045, .01, .03); break;
+                case "seat": Wood(710, .085, 0, .043); Brush(0, .05, .11, true); break;
+                case "discard":
+                    Brush(0, .105 + variation * .007, .26, true);
+                    Paper(.055, .095, .046); Wood(480, .046, .081, .04); break;
+                case "burn":
+                    Brush(0, .24, .18, false); Crackers(3, .09);
+                    for (int j = 0; j < 6; j++) Crack(.055 * (1 - j / 6.0), .105 + j * .038);
+                    break;
+                case "spend":
+                    Wood(1420, .127, 0, .052); Pluck(81, .075, 0, .102);
+                    Pluck(74, .095, .041, .15); break;
+                case "shatter":
+                    Crack(.17); Gong(620, .125, 0, .18);
+                    for (int j = 0; j < 7; j++)
+                        Gong(980 + 1730 * random.NextDouble(), .095 / (1 + j * .32),
+                            .005 + j * j * .005 + random.NextDouble() * .008, .19 - j * .012);
+                    break;
+                case "hurt":
+                    Drum(.24, 0, 103 + variation * 7, .23); Wood(365, .18, 0, .11);
+                    Brush(.015, .135, .16, true);
+                    Add(.006, .24, t => .092 * Math.Sin(2 * Math.PI * (245 - 265 * t) * t) * Math.Exp(-15 * t));
+                    break;
+                case "edge":
+                    // Hard bamboo attack with a short metal tail for small speakers.
+                    Wood(545 + variation * 43, .20, 0, .095);
+                    Crack(.148, .002); Gong(1260, .105, .006, .145);
+                    Brush(.005, .072, .14, true);
+                    break;
+                case "spark":
+                    Crack(.16);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        double hz = 1250 + random.NextDouble() * 1350;
+                        double delay = k * .026 + random.NextDouble() * .008;
+                        Add(delay, .044, t => .103 * Math.Sin(2 * Math.PI * hz * t * (1 - t * 10)) * Math.Exp(-65 * t));
+                        Crack(.094, delay);
+                    }
+                    break;
+                case "rare":
+                    Gong(1175, .093, 0, .78); Pluck(62, .14, 0, .66);
+                    Notes(74, new[] { 0, 7, 12, 16 }, .061, .113);
+                    Pluck(93, .067, .29, .64); Gong(1568, .045, .31, .69); break;
+                case "bossRise":
+                    Paper(.46, .23, 0, true); Drum(.13, 0, 105, .2); Drum(.17, .177, 97, .26);
+                    Add(0, .48, t => .13 * Math.Sin(2 * Math.PI * (61 + t * 65) * t) * Math.Pow(t / .48, 1.5));
+                    break;
+                case "bossLand":
+                    LionDrum(69, 0, .45); Crack(.175); Gong(145, .21, 0, 1.46);
+                    Drum(.18, .117, 78, .44); Crackers(3, .077, .16); break;
+                case "bossFall":
+                    LionDrum(61, 0, .37); Crackers(6, .15);
+                    Gong(183, .13, .03, 1.18); Paper(.64, .22, .06, true); break;
                 case "shuffle": for (int i = 0; i < 6; i++) Paper(.055, .14, i * .035); break;
                 case "play": Paper(.12, .21); Wood(1050 + value * 85, .14); Pluck(62 + pentatonic[value % 5] + value / 5 * 12, .09, .018, .22); break;
                 case "unwrap": for (int i = 0; i < 3; i++) Paper(.09, .15, i * .05); Notes(74, new[] { 0, 7 }, .08, .1, .1); break;

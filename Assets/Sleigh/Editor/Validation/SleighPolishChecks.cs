@@ -100,9 +100,41 @@ namespace Sleigh.Editor
             Debug.Log("FESTIVAL_CARDS_PASS: " + samples + " compact and full card pairs, descriptions, artwork, costs and deck browsers.");
         }
 
+        static void VerifyAudio(SleighAudio audio)
+        {
+            bool muted = audio.mute;
+            float master = audio.master, sfx = audio.effectsVolume;
+            var rng = UnityEngine.Random.state;
+            try
+            {
+                audio.mute = true; audio.Apply();
+                audio.mute = false; audio.master = .7f; audio.effectsVolume = 1; audio.Apply();
+                foreach (var cue in new[] { "hover", "type", "seat", "draw", "pick", "discard", "pop",
+                    "whiff", "whoosh", "windup", "blockHit", "shatter", "hurt", "crit" }) audio.Play(cue);
+                var pool = audio.effectVoices;
+                Require(pool.Skip(SleighAudio.MaxEffects).All(s => !s.isPlaying), "bounded voice pool");
+                foreach (string id in new[] { "shatter", "hurt", "crit" })
+                    Require(pool.Take(SleighAudio.MaxEffects).Any(s => s.clip && s.clip.name.StartsWith(id + "_")),
+                        "impact priority for " + id);
+                Require(rng.Equals(UnityEngine.Random.state), "audio must not consume global random values");
+                var voice = pool.First(s => s.clip && s.clip.name.StartsWith("crit_"));
+                float gain = voice.volume;
+                audio.effectsVolume = .5f; audio.Apply();
+                Require(gain > 0 && Mathf.Abs(voice.volume - gain * .5f) < .001f, "retain playing take gain on slider edit");
+                audio.mute = true; audio.Apply();
+                Require(pool.All(s => !s.isPlaying) && audio.musicSources.All(s => s.volume == 0), "silence on mute");
+                Debug.Log("AUDIO_VOICES_PASS: priority, bounded voices, variation isolation, live gain and mute.");
+            }
+            finally
+            {
+                audio.master = master; audio.effectsVolume = sfx; audio.mute = muted; audio.Apply();
+            }
+        }
+
         // Runs only inside the existing isolated Play Mode smoke test, before ending turn one.
         public static void VerifyCombatInput(GameRoot root)
         {
+            VerifyAudio(root.Stage.audioPlayer);
             VerifyCardLayouts(root);
             var hand = (RectTransform)typeof(GameRoot).GetField("handRoot", Private).GetValue(root);
             var playable = new List<Hotspot>();

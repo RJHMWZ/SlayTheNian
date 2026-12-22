@@ -57,7 +57,7 @@ MonoBehaviour:
     - {fileID: 8300000, guid: eaee6624b18d0b04eb86360088cfef49, type: 3}
     - {fileID: 8300000, guid: b0c676b5cda542a44841f3ef7a39f539, type: 3}
     - {fileID: 8300000, guid: 1f9bb918dca2cde43876ee075eefc139, type: 3}
-    gateSeconds: 0
+    gateSeconds: 0.042
   - id: error
     clips:
     - {fileID: 8300000, guid: f645aec91277b6047a41758169acaedb, type: 3}
@@ -67,11 +67,13 @@ MonoBehaviour:
     - {fileID: 8300000, guid: eb9125a484a6967488093621195b9f62, type: 3}
     - {fileID: 8300000, guid: 0a6bbc111fa515947b9f349cc4c96614, type: 3}
     - {fileID: 8300000, guid: e4721c08318eda345a0c7a29cb566302, type: 3}
-    gateSeconds: 0.035
+    gateSeconds: 0.021
   - id: shuffle
     clips:
     - {fileID: 8300000, guid: c0547444504018a4492dfa66ba660bbe, type: 3}
-    gateSeconds: 0
+    - {fileID: 8300000, guid: ce91c3b3fe79c7a42b649a9d384dc295, type: 3}
+    - {fileID: 8300000, guid: 8f3d2057e26716441b0079e7cb74d437, type: 3}
+    gateSeconds: 0.075
   - id: play
     clips:
     - {fileID: 8300000, guid: b14d702d77336174d85626b81c2f2b16, type: 3}
@@ -98,11 +100,13 @@ MonoBehaviour:
     - {fileID: 8300000, guid: 32ba8fce936db4e459b127ffc3157936, type: 3}
     - {fileID: 8300000, guid: 478c6301c25b5ff4bbd5718b7898a603, type: 3}
     - {fileID: 8300000, guid: d806ef3f04e4b1540bae5badc95ea16b, type: 3}
-    gateSeconds: 0.025
+    gateSeconds: 0.012
   - id: crit
     clips:
     - {fileID: 8300000, guid: d686ec0b357adc14eb779b3e48730c53, type: 3}
-    gateSeconds: 0
+    - {fileID: 8300000, guid: bf8c1f54741848f40b1e7a04dd639666, type: 3}
+    - {fileID: 8300000, guid: 96723f07204d0fe4faca558699455cb2, type: 3}
+    gateSeconds: 0.075
   - id: whiff
     clips:
     - {fileID: 8300000, guid: 4aa3a5fb31cb1e044810e2ecf64e79ff, type: 3}
@@ -114,29 +118,35 @@ MonoBehaviour:
     - {fileID: 8300000, guid: 7fe2c787556ee874bb5decbf3c107fcd, type: 3}
     - {fileID: 8300000, guid: d4409de4df06eaf43b5fbe822d99a4f1, type: 3}
     - {fileID: 8300000, guid: 0a7851af3e95afe4b8f80a9b5d2bd725, type: 3}
-    gateSeconds: 0.03
+    gateSeconds: 0.012
   - id: block
     clips:
     - {fileID: 8300000, guid: b2030ad362f04964bb8115c21424c525, type: 3}
     - {fileID: 8300000, guid: 12cc5c6a5f4fb0d4eb28f2a6c36eff29, type: 3}
     - {fileID: 8300000, guid: d74b6f96d474eb943bbba3bebf6d5bce, type: 3}
-    gateSeconds: 0
+    gateSeconds: 0.06
   - id: buff
     clips:
     - {fileID: 8300000, guid: f4c5a30ae642ec04fbe1de2fe34a12d9, type: 3}
-    gateSeconds: 0
+    - {fileID: 8300000, guid: bed0b5257f81eb84cafbcbcc468d5298, type: 3}
+    - {fileID: 8300000, guid: add3aa437cf06274da1b03eb16182a57, type: 3}
+    gateSeconds: 0.06
   - id: debuff
     clips:
     - {fileID: 8300000, guid: 6263adebb74f8ed4bb30936570a9c6b6, type: 3}
-    gateSeconds: 0
+    gateSeconds: 0.06
   - id: heal
     clips:
     - {fileID: 8300000, guid: 16277db277690be41819ee1dbed1186a, type: 3}
-    gateSeconds: 0
+    - {fileID: 8300000, guid: d3734bc7e3de3924a8d6cadb4116ff77, type: 3}
+    - {fileID: 8300000, guid: 7f546c2156bc4a14fbff99c69ca3e4af, type: 3}
+    gateSeconds: 0.06
   - id: coin
     clips:
     - {fileID: 8300000, guid: e1b147ce3cad4634b855cafebcf2b8ef, type: 3}
-    gateSeconds: 0
+    - {fileID: 8300000, guid: d131874632816b047bc140a847fbdcfc, type: 3}
+    - {fileID: 8300000, guid: e00fb4dd6515f5a4c80c01f710e94dbe, type: 3}
+    gateSeconds: 0.042
   - id: jingle
     clips:
     - {fileID: 8300000, guid: 89028375f91e6724bbe9149ce4ab286c, type: 3}
@@ -154,7 +164,7 @@ MonoBehaviour:
     - {fileID: 8300000, guid: a15b00183ae7ffa4eb1866c768ebb993, type: 3}
     - {fileID: 8300000, guid: ef7d28b1c51b2f143a0293dc4425936e, type: 3}
     - {fileID: 8300000, guid: d7f7cd81fa94f174b8a275d60ed22863, type: 3}
-    gateSeconds: 0
+    gateSeconds: 0.042
   - id: win
     clips:
     - {fileID: 8300000, guid: 74b1119dd08d9a04da1a84bac81ec679, type: 3}
@@ -200,7 +210,7 @@ MonoBehaviour:
   - id: relic
     clips:
     - {fileID: 8300000, guid: 3899847e4a675c4469efd5fa68b4a03a, type: 3}
-    gateSeconds: 0
+    gateSeconds: 0.28
   - id: type
     clips:
     - {fileID: 8300000, guid: 703603a293ddb1448b2c2215f0683286, type: 3}
@@ -222,7 +232,7 @@ MonoBehaviour:
   - id: energy
     clips:
     - {fileID: 8300000, guid: 968dc707e5290184a9bcf8f02dbd9047, type: 3}
-    gateSeconds: 0
+    gateSeconds: 0.06
   - id: thud
     clips:
     - {fileID: 8300000, guid: 2db1bcc48050891468f9fe53ad9826e0, type: 3}
@@ -278,7 +288,7 @@ MonoBehaviour:
     - {fileID: 8300000, guid: 105c632e5e926bf4e91c491f66987adc, type: 3}
     - {fileID: 8300000, guid: 2106f38d8f6835245b7d1f5326a57d52, type: 3}
     - {fileID: 8300000, guid: 28c62b0e579bdfe4f8d0a436dce1cfde, type: 3}
-    gateSeconds: 0
+    gateSeconds: 0.042
   - id: spot
     clips:
     - {fileID: 8300000, guid: 57ad17f56c3faf247a359842ffaa0e67, type: 3}
@@ -299,6 +309,68 @@ MonoBehaviour:
     clips:
     - {fileID: 8300000, guid: 951d11fa762644ad9e6547c4c17bd464, type: 3}
     gateSeconds: 0.12
+  - id: discard
+    clips:
+    - {fileID: 8300000, guid: 5fd6faefc03725e4dbe6087b8f0c305b, type: 3}
+    - {fileID: 8300000, guid: 46379d3e0732a1d49b7c6566086c0272, type: 3}
+    - {fileID: 8300000, guid: 3ac784b5b94c93a4da41bf4578fcf6f2, type: 3}
+    gateSeconds: 0.021
+  - id: seat
+    clips:
+    - {fileID: 8300000, guid: 3ae3df3a887e1a0419cd939b9ea884dd, type: 3}
+    - {fileID: 8300000, guid: dad65744c2d8f5946a9e1a9043f1183e, type: 3}
+    - {fileID: 8300000, guid: a1b2ea74c75467341a62cecdda9389fc, type: 3}
+    gateSeconds: 0.021
+  - id: spend
+    clips:
+    - {fileID: 8300000, guid: 223e74dfe525b904da217e1aafb0c915, type: 3}
+    gateSeconds: 0
+  - id: burn
+    clips:
+    - {fileID: 8300000, guid: 9837bc31c08e68848874946318e2c424, type: 3}
+    - {fileID: 8300000, guid: 92861d1b924f02e4385a17696233a6c6, type: 3}
+    - {fileID: 8300000, guid: 06ffa7cd3a9618540b5b4cc0563169e7, type: 3}
+    gateSeconds: 0.042
+  - id: hurt
+    clips:
+    - {fileID: 8300000, guid: bad869fd51efd5a40a8a174547db075d, type: 3}
+    - {fileID: 8300000, guid: 5bda22512811a9741b6bfb97d359e64d, type: 3}
+    - {fileID: 8300000, guid: 116a780af5b776446bfc76e47e1c496f, type: 3}
+    gateSeconds: 0.012
+  - id: shatter
+    clips:
+    - {fileID: 8300000, guid: e25b5654d0bc96049bc7a10f0f49f10b, type: 3}
+    - {fileID: 8300000, guid: ec09a1c051faea5449d4b4eb3166da55, type: 3}
+    - {fileID: 8300000, guid: 7095b3228e41b864882df284073ad565, type: 3}
+    gateSeconds: 0.012
+  - id: rare
+    clips:
+    - {fileID: 8300000, guid: 3669c8fa9d953a9479d4224e7080525d, type: 3}
+    gateSeconds: 0.28
+  - id: bossRise
+    clips:
+    - {fileID: 8300000, guid: 913954d368139d041a54305d337bcb7e, type: 3}
+    gateSeconds: 0
+  - id: bossLand
+    clips:
+    - {fileID: 8300000, guid: a17e448e6e2752444b0ac6c32d652f06, type: 3}
+    gateSeconds: 0
+  - id: bossFall
+    clips:
+    - {fileID: 8300000, guid: a7b5feef96621714cac16b2c7de76ce0, type: 3}
+    gateSeconds: 0
+  - id: edge
+    clips:
+    - {fileID: 8300000, guid: b60d5e3e159febc41923b59a9cd6454f, type: 3}
+    - {fileID: 8300000, guid: 6f9f81e6eb30c31419bf199675cad35b, type: 3}
+    - {fileID: 8300000, guid: bfc958d7db877de4ca75e58fe0003b69, type: 3}
+    gateSeconds: 0.035
+  - id: spark
+    clips:
+    - {fileID: 8300000, guid: 012185cf9161e274a8ab72e43a7f0bfb, type: 3}
+    - {fileID: 8300000, guid: c3c44e179ae2ac147b55f8a5b09476a9, type: 3}
+    - {fileID: 8300000, guid: 5843d9e0c8f46264797d3e0779e0fbf9, type: 3}
+    gateSeconds: 0.035
   music:
   - id: calm
     intro: {fileID: 0}
@@ -320,4 +392,4 @@ MonoBehaviour:
     intro: {fileID: 0}
     loop: {fileID: 8300000, guid: 965dbdfb8d95a1c439dded1ff93f69bd, type: 3}
     originalLoopSamples44100: 0
-  version: 3
+  version: 4

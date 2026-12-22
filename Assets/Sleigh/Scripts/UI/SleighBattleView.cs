@@ -710,11 +710,12 @@ namespace Sleigh
                 }
                 if (cue.kind == "gift")
                 {
-                    effectGift = cue.gift; comboCount++; sound.Play("play", comboCount - 1);
+                    effectGift = cue.gift; comboCount++;
                     if (comboNumber) comboNumber.Set(comboCount >= 2 ? "GIFT COMBO x" + comboCount : "");
                     if (cue.gift != null)
                     {
                         played = TakePlayedCard(cue.gift);
+                        if (!reduceMotion) sound.Play("grab");
                         yield return FlyPlayedGift(cue, played);
                     }
                     continue;
@@ -734,7 +735,7 @@ namespace Sleigh
                     }
                     continue;
                 }
-                if (cue.kind == "discard" || cue.kind == "addDiscard") { Burst(610, 336, Gold, 4); continue; }
+                if (cue.kind == "discard" || cue.kind == "addDiscard") { if (cue.kind == "addDiscard") sound.Play("discard"); Burst(610, 336, Gold, 4); continue; }
                 if (cue.kind == "consume") { Floating(cue.unit, "CONSUMED", Muted, .75f); continue; }
                 if (cue.kind == "powerGift") { Burst(HeroX, 196, Gold, 24, true); continue; }
                 if (cue.kind == "ready")
@@ -748,6 +749,8 @@ namespace Sleigh
                 if (cue.kind == "spawn")
                 {
                     AlignFoes();
+                    if (reduceMotion && a != null && Boss(a.frame) && !a.frame.JustSpawned)
+                        sound.Play("bossLand");
                     if (a != null && !reduceMotion)
                     {
                         if (Boss(a.frame) && !a.frame.JustSpawned)
@@ -806,7 +809,6 @@ namespace Sleigh
                 }
                 if (cue.kind == "death")
                 {
-                    sound.Play("death");
                     if (a == null) continue;
                     if (!reduceMotion && beat.ContinueWave && !Boss(a.frame))
                         StartCoroutine(FallDuringWave(a, speed));

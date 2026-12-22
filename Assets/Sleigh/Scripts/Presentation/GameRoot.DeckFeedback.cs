@@ -48,10 +48,12 @@ namespace Sleigh
             var note = Label(fx, center.x - 79, center.y + 56, 158,
                 duplicate ? "复制年礼" : upgrade ? "年礼升级" : "获得年礼", .94f, tint, 1);
             note.outlined = true; note.SetVerticesDirty();
+            string cue = upgrade ? "bell" : duplicate ? "clink" : gift.Def.rarity == 3 && ScreenName != "Reward"
+                && ScreenName != "Shop" ? "rare" : "jingle";
             if (reduceMotion)
             {
                 PoseCard(face, center, 1, 0);
-                sound.Play("jingle"); yield return Wait(.55f);
+                sound.Play(cue); yield return Wait(.55f);
             }
             else
             {
@@ -68,7 +70,7 @@ namespace Sleigh
                     Release(old); group.alpha = 1;
                 }
                 var twin = duplicate ? FeedbackFace(copy) : null;
-                sound.Play(upgrade ? "bell" : duplicate ? "clink" : "jingle");
+                sound.Play(cue);
                 Burst(center.x, center.y, tint, 13, true);
                 yield return Tween(.21f, p =>
                 {

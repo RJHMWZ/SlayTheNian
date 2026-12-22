@@ -13,28 +13,51 @@ namespace Sleigh.Editor
         const string Folder = "Assets/Sleigh/Resources/Sleigh/Audio";
         const string EffectsFolder = "Assets/Sleigh/Audio/SFX/Generated";
         const int Rate = 48000;
-        const int Version = 3;
+        public const int Version = 4;
+        [MenuItem("Sleigh/Bake Festival Audio")]
+        public static void BakeAudio()
+        {
+            var bank = Bake(true);
+            Debug.Log($"AUDIO_BAKE_PASS: {bank.music.Length} tracks, {bank.effects.Length} cues, {bank.effects.Sum(e => e.clips.Length)} takes.");
+        }
         public static SleighAudioBank Bake(bool force = false)
         {
             var bank = AssetDatabase.LoadAssetAtPath<SleighAudioBank>(Folder + "/AudioBank.asset");
             if (bank && bank.version == Version && !force) { BindProvidedMusic(bank); BindProvidedEffects(bank); return bank; }
             Directory.CreateDirectory(EffectsFolder);
             string[] names = { "hover", "cardHover", "click", "toggle", "tick", "count", "pick", "error", "draw", "shuffle", "play", "unwrap", "hit", "crit", "whiff", "blockHit", "block", "buff", "debuff", "heal", "coin", "jingle", "bell", "death", "win", "lose", "turn", "enemyTurn", "windup", "whoosh", "spirit", "transform", "potion", "relic", "type", "line", "pop", "energy", "thud", "fire", "heartbeat", "holdTick", "page", "give", "love", "hate", "charm", "clink", "grab", "spot", "warn", "blessing", "zodiac", "firecracker" };
+            var additions = new[] { "discard", "seat", "spend", "burn", "hurt", "shatter", "rare", "bossRise", "bossLand", "bossFall", "edge", "spark" };
             var definitions = new List<SleighAudioBank.Effect>();
-            foreach (string name in names)
+            foreach (string name in names.Concat(additions))
             {
                 int variants = name == "play" ? 11 : name == "cardHover" ? 7 : name == "hit" ? 4 : name == "toggle" ? 2
                     : new[] { "hover", "click", "tick", "count", "pick", "draw", "unwrap", "whiff", "blockHit", "block", "jingle", "bell", "death", "windup", "whoosh", "potion", "type", "line", "pop", "fire", "holdTick", "page", "give", "clink", "grab" }.Contains(name) ? 3 : 1;
-                if (name == "win" || name == "lose") variants = 1;
+                if (new[] { "discard", "seat", "burn", "hurt", "shatter", "crit", "coin", "shuffle", "buff", "heal", "edge", "spark" }.Contains(name)) variants = 3;
                 for (int i = 0; i < variants; i++)
                 {
                     int parameter = name == "hit" ? new[] { 1, 6, 15, 25 }[i] : name == "bell" ? new[] { 79, 84, 96 }[i] : i;
-                    if (name != "win" && name != "lose")
-                        WriteWav(EffectsFolder + "/" + name + "_" + i + ".wav", FestivalSoundSynth.Render(name, parameter, i), 1, Rate);
+                    string path = EffectsFolder + "/" + name + "_" + i + ".wav";
+                    if (name != "win" && name != "lose" && (force || !File.Exists(path)))
+                        WriteWav(path, FestivalSoundSynth.Render(name, parameter, i), 1, Rate);
                 }
-                float gate = name == "hover" ? .045f : name == "cardHover" ? .04f : name == "error" ? .12f : name == "draw" || name == "tick" ? .035f
-                    : name == "count" ? .055f : name == "hit" ? .025f : name == "type" ? .045f : name == "fire" ? .09f : name == "holdTick" ? .06f : name == "click" || name == "blockHit" ? .03f
-                    : name == "blessing" || name == "zodiac" || name == "firecracker" ? .12f : 0;
+                float gate = 0;
+                switch (name)
+                {
+                    case "hover": case "type": gate = .045f; break;
+                    case "cardHover": gate = .04f; break;
+                    case "error": case "blessing": case "zodiac": case "firecracker": gate = .12f; break;
+                    case "tick": case "edge": case "spark": gate = .035f; break;
+                    case "count": gate = .055f; break;
+                    case "click": gate = .03f; break;
+                    case "fire": gate = .09f; break;
+                    case "holdTick": gate = .06f; break;
+                    case "draw": case "discard": case "seat": gate = .021f; break;
+                    case "hit": case "blockHit": case "hurt": case "shatter": gate = .012f; break;
+                    case "pick": case "grab": case "coin": case "death": case "burn": gate = .042f; break;
+                    case "buff": case "debuff": case "block": case "heal": case "energy": gate = .06f; break;
+                    case "crit": case "shuffle": gate = .075f; break;
+                    case "rare": case "relic": gate = .28f; break;
+                }
                 definitions.Add(new SleighAudioBank.Effect { id = name, clips = new AudioClip[variants], gateSeconds = gate });
             }
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);

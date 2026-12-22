@@ -292,13 +292,14 @@ namespace Sleigh
                     : aim.Name + (previewBaseDamage > 0 ? "   预计伤害 " + estimate : ""));
             }
         }
-        void Appear(RectTransform rect, float delay = 0, bool scale = false)
+        void Appear(RectTransform rect, float delay = 0, bool scale = false, string revealSound = null)
         {
             if (!rect) return; var cg = PixelUI.Ensure<CanvasGroup>(rect);
-            if (!Application.isPlaying || IsBaking || reduceMotion) { cg.alpha = 1; return; }
-            StartCoroutine(Appearance(rect, cg, delay, scale));
+            if (!Application.isPlaying || IsBaking) { cg.alpha = 1; return; }
+            if (reduceMotion) { cg.alpha = 1; if (revealSound != null) sound.Play(revealSound); return; }
+            StartCoroutine(Appearance(rect, cg, delay, scale, revealSound));
         }
-        IEnumerator Appearance(RectTransform rect, CanvasGroup cg, float delay, bool scale)
+        IEnumerator Appearance(RectTransform rect, CanvasGroup cg, float delay, bool scale, string revealSound)
         {
             Vector2 origin = rect.anchoredPosition; Vector3 size = rect.localScale; cg.alpha = 0;
             var slot = rect.GetComponent<PixelPoolElement>();
@@ -308,6 +309,11 @@ namespace Sleigh
             {
                 if (!rect || !rect.gameObject.activeSelf || slot && slot.generation != generation) return;
                 cg.alpha = Mathf.Min(1, p * 1.4f);
+                if (revealSound != null && cg.alpha >= .45f && rect.gameObject.activeInHierarchy)
+                {
+                    sound.Play(revealSound);
+                    revealSound = null;
+                }
                 if (rect != modal) rect.anchoredPosition = origin + Vector2.down * Mathf.Round(6 * (1 - EaseOut(p)));
                 if (scale) rect.localScale = size * Mathf.LerpUnclamped(.94f, 1, BackOut(p));
             });
