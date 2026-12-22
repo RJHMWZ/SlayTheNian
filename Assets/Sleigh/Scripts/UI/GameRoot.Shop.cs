@@ -33,8 +33,7 @@ namespace Sleigh
             FestivalInlay.Draw(ui, FestivalInlay.Style.Badge, 31, 68, 113, 25, Hex(0x29182a, .96f));
             Label(ui, 32, 73, 111, "年货铺", 1.15f, Gold, 1);
             FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, 49, 309, 96, 12, Hex(0x1e1221, .6f));
-            var vendor = Sprite(world, "Enemy", "witch", 98, 315, 1);
-            SleighMotion.Add(vendor.rectTransform, SleighMotion.Style.Pulse, .016f, 2.3f);
+            Sprite(world, "Enemy", "witch", 98, 315, 1);
             var welcome = PanelBox(ui, 23, 137, 130, 54, Hex(0xd99857));
             Label(welcome, 10, 12, 110, "欢迎光临年货铺！\n年礼都是手工制作。", .94f, White, 1, true);
             Label(ui, 184, 183, 100, "遗物", .92f, Gold);

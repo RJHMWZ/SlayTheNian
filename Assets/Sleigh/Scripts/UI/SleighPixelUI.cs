@@ -21,12 +21,17 @@ namespace Sleigh
         }
         public static Image Rect(Transform p, float x, float y, float w, float h, Color c, bool raycast = false, string name = "Pixel")
         { var r = Acquire(p, "Rect", name, x, y, w, h); var im = PixelUI.Ensure<Image>(r); im.sprite = null; im.type = Image.Type.Simple; im.color = c; im.raycastTarget = raycast; return im; }
-        public static Image Sprite(Transform p, string type, string anim, float x, float y, float scale = 1, bool originalPivot = true, float width = -1, float height = -1)
+        public static Image Sprite(Transform p, string type, string anim, float x, float y, float scale = 1, bool originalPivot = true, float width = -1, float height = -1, bool portrait = false)
         {
             var f = DB.Frame(type, anim); var sp = DB.Sprite(type, anim); if (f == null || !sp) return null;
             float w = width > 0 ? width : f.width * scale, h = height > 0 ? height : f.height * scale;
-            var r = Acquire(p, "Sprite", type + ":" + anim, x, y, w, h); if (originalPivot) r.pivot = new Vector2(f.pivotX, 1 - f.pivotY);
-            var im = PixelUI.Ensure<Image>(r); im.sprite = sp; im.type = Image.Type.Simple; im.color = f.tint == 0 ? Color.white : Hex(f.tint); im.raycastTarget = false; return im;
+            bool moving = !portrait && (type == "Claus" || type == "Enemy");
+            var r = Acquire(p, moving ? "Articulated actor" : "Sprite", type + ":" + anim, x, y, w, h);
+            if (originalPivot) r.pivot = new Vector2(f.pivotX, 1 - f.pivotY);
+            var im = moving ? (Image)Ensure<PixelActorImage>(r) : Ensure<Image>(r);
+            im.sprite = sp; im.type = Image.Type.Simple; im.color = f.tint == 0 ? Color.white : Hex(f.tint); im.raycastTarget = false;
+            if (im is PixelActorImage body) body.Bind(anim, x);
+            return im;
         }
         public static PixelLabel Label(Transform p, float x, float y, float w, string text, float scale = 1, Color? color = null, int align = 0, bool wrap = false)
         {

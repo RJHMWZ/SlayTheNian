@@ -36,7 +36,7 @@ namespace Sleigh
             if (g.Def.type == "friend")
             {
                 var f = DB.Frame("Enemy", art);
-                illustration = Sprite(r, "Enemy", art, 33, 64, Mathf.Min(44f / f.width, 42f / f.height));
+                illustration = Sprite(r, "Enemy", art, 33, 64, Mathf.Min(44f / f.width, 42f / f.height), portrait: true);
             }
             else illustration = Sprite(r, "Gift", art, 13, 23, 1, false, 40, 40);
             if (illustration) illustration.name = "Festival card illustration";

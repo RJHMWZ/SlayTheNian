@@ -105,6 +105,12 @@ namespace Sleigh
                 Disc(v,mx,my,radius+6*i,Hex(snow?0x93c9ff:boss?0xf54535:0xff9742,.043f),4);
             Disc(v,mx,my,radius,Hex(snow?0xbbdcff:boss?0xef6953:0xf5c085,.84f),1);
             Disc(v,mx-1,my-1,radius-2,Hex(snow?0xd3ecff:boss?0xff9870:0xffe3ad,.8f),1);
+            if (boss && scenery.Eclipse > 0)
+            {
+                float phase = scenery.Eclipse;
+                Disc(v,mx - Mathf.Round((1-phase)*radius),my-1,radius-3,Hex(0x46122a,phase*.95f),1);
+                Bar(v,0,0,640,360,Hex(0x260928,phase*.22f));
+            }
             Cloud(v,mx-14+Mathf.Sin(t*.26f)*13,my+7,snow?0x465277:0x7a3645);
             Cloud(v,86+Mathf.Sin(t*.14f)*24+far,82,haze);
             Cloud(v,500+Mathf.Sin(t*.19f)*21+far,78,haze);
@@ -157,7 +163,8 @@ namespace Sleigh
                 }
             }
             // A fixed-size field, no particle objects. Flakes and petals fade before the hand.
-            for(int i=0;i<(snow?74:pass?21:32);i++)
+            int count=snow?74:pass?21+Mathf.RoundToInt(26*scenery.Eclipse):32;
+            for(int i=0;i<count;i++)
             {
                 float f=Mathf.Repeat(i*.371f+t*(.082f+i%7*.011f),1);
                 float x=Mathf.Repeat(i*173+f*(snow?44:25)+Mathf.Sin(f*7+i)*9+near,640);

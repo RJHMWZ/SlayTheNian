@@ -45,8 +45,7 @@ namespace Sleigh
             Label(ui, 30, 40, 580, victory ? run.secret ? "A TRULY NICE CHRISTMAS!" : "MERRY CHRISTMAS!" : "GAME HO-HO-HOVER!", 1.6f, victory ? Gold : Pink, 1);
             float heroX = victory ? 134 : 165;
             FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, heroX - 66, 273, 132, 16, Hex(0x271320, .52f));
-            var hero = Sprite(world, "Claus", DB.CharacterArt(run.character), heroX, 280, 1.48f);
-            SleighMotion.Add(hero.rectTransform, SleighMotion.Style.Pulse, .014f, victory ? 2 : 1);
+            Sprite(world, "Claus", DB.CharacterArt(run.character), heroX, 280, 1.48f);
             if (victory)
             {
                 int unlocked = Mathf.Min(10, run.advent + 1); if (!IsBaking) PlayerPrefs.SetInt("Sleigh.Advent", Mathf.Max(PlayerPrefs.GetInt("Sleigh.Advent", 0), unlocked));

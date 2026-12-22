@@ -43,8 +43,7 @@ namespace Sleigh
             Rect(p, 35, 38, 450, 1, Hex(0x8c4842));
             string art = EventPicture(currentEvent.id);
             FestivalInlay.Draw(p, FestivalInlay.Style.Shadow, 34, 156, 97, 12, Hex(0x1e1221, .68f));
-            var figure = Sprite(p, "Enemy", art, 82, 160, Mathf.Min(1.22f, 100f / DB.Frame("Enemy", art).width));
-            SleighMotion.Add(figure.rectTransform, SleighMotion.Style.Pulse, .018f, 2.4f);
+            Sprite(p, "Enemy", art, 82, 160, Mathf.Min(1.22f, 100f / DB.Frame("Enemy", art).width));
             string story = CharacterText(eventOutcome?.text ?? currentEvent.text);
             float size = PixelLabel.Lines(story, 336, 1, true).Count > 9 ? .85f : 1;
             float height = PixelLabel.Lines(story, 336, size, true).Count * 12 * size;
@@ -85,8 +84,7 @@ namespace Sleigh
             NewScreen("Rest"); Scenery("FestivalHearth", Hex(0xead5d5)); Hud();
             FestivalInlay.Draw(ui, FestivalInlay.Style.Badge, 218, 44, 204, 26, Hex(0x301526, .96f));
             FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, 190, 299, 89, 13, Hex(0x241322, .49f));
-            var guest = Sprite(world, "Claus", DB.CharacterArt(run.character), 234, 305, 1);
-            SleighMotion.Add(guest.rectTransform, SleighMotion.Style.Pulse, .015f, 1.7f);
+            Sprite(world, "Claus", DB.CharacterArt(run.character), 234, 305, 1);
             PanelBox(ui, 448, 107, 190, 150, Hex(0xbd794b));
             Label(ui, 460, 118, 166, run.hp + " / " + run.maxHp + " 生命", .88f, Gold, 1);
             Label(ui, 40, 51, 560, "FIRESIDE - A QUIET NIGHT", 1, Gold, 1);

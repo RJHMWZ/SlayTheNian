@@ -33,8 +33,7 @@ namespace Sleigh
                 + (rewardParts != null ? 1 : 0) + 1;
             float height = 95 + 33 * rows;
             var p = PanelBox(ui, 170, Mathf.Round(192 - height / 2), 300, height, Gold);
-            var mascot = Sprite(world, "Claus", DB.CharacterArt(run.character), 118, 288, 1.16f);
-            SleighMotion.Add(mascot.rectTransform, SleighMotion.Style.Pulse, .02f, 2.8f);
+            Sprite(world, "Claus", DB.CharacterArt(run.character), 118, 288, 1.16f);
             Label(p, 12, 10, 276, battle.Kind == "elite" ? "ELITE SPOILS" : "SPOILS OF THE NIGHT", .9f, Gold, 1);
             int y = 39;
             void row(string key, string text, Action action, string icon)

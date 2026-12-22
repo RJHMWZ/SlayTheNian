@@ -280,8 +280,6 @@ namespace Sleigh
                 var hero = Sprite(world, "Claus", DB.CharacterArt("mrs"), 121, 337);
                 var foe = Sprite(world, "Enemy", "santa", 545, 337);
                 if (stage.actorFlashMaterials?.Length > 0) hero.material = foe.material = stage.actorFlashMaterials[0];
-                SleighMotion.Add(hero.rectTransform, SleighMotion.Style.Pulse, .014f, 2.6f);
-                SleighMotion.Add(foe.rectTransform, SleighMotion.Style.Pulse, .012f, 1.8f);
             }
             titleView.Bind(() => Navigate(ShowCharacters), () => ShowSaveSlots(false), ShowHelp, ShowSettings, () => OpenLedger());
         }
@@ -305,7 +303,7 @@ namespace Sleigh
                 int idx = i; float x = 153 + i * 136;
                 FestivalInlay.Draw(world, FestivalInlay.Style.Shadow, x - 56, 248, 112, 16, Hex(i == characterIndex ? 0xfb974b : 0x452334, .48f));
                 var a = Sprite(world, "Claus", DB.CharacterArt(characters[i]), x, 255, i == characterIndex ? 1.58f : 1.26f);
-                if (a) { if (stage.actorFlashMaterials?.Length > 0) a.material = stage.actorFlashMaterials[0]; a.color = i == characterIndex ? Color.white : Hex(0xa18486); if (i == characterIndex) SleighMotion.Add(a.rectTransform, SleighMotion.Style.Pulse, .018f, 2.2f); }
+                if (a) { if (stage.actorFlashMaterials?.Length > 0) a.material = stage.actorFlashMaterials[0]; a.color = i == characterIndex ? Color.white : Hex(0xa18486); }
                 Label(ui, x - 55, 265, 110, DB.CharacterName(characters[i]), 1, i == characterIndex ? Gold : Muted, 1);
                 Hot(ui, x - 63, 91, 126, 191, () => { sound.Play("pick"); characterIndex = idx; ShowCharacters(); });
             }

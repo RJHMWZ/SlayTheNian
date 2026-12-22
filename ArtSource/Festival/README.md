@@ -52,4 +52,26 @@ Add-Type -Path .\Tools\FestivalPixels.cs -ReferencedAssemblies System.Drawing
 [FestivalPixels]::Main()
 ```
 
-Unity 菜单 Sleigh → Verify Migrated Rules 检查导入参数、场景尺寸、图集越界、补给区分和年兽脚底锚点。美术验收还需在游戏中检查三敌人、十张手牌、年兽双形态、低动效和不同分辨率。角色目前使用形态精灵和独立变换，尚无逐帧拆分的骨骼动画稿。
+Unity 菜单 Sleigh → Verify Migrated Rules 检查导入参数、场景尺寸、图集越界、补给区分和年兽脚底锚点。美术验收还需在游戏中检查三敌人、十张手牌、年兽双形态、低动效和不同分辨率。
+
+## 角色动作与部件
+
+原图仍按 ArtIndex 和 FestivalInk 查找。两名主角与 28 个敌方形态拆为 214 个部件，打包在透明的 ActorJoints.png 中。旧存档的廷瑟沿用布布的原图与切分，使用轻型角色的动作节奏。卡面插画仍使用单帧。原始立绘、卡牌标识和战斗数据不依赖动画状态。
+
+| 文件 | 编辑内容 |
+| --- | --- |
+| Tools/FestivalRig.cs | Roster 内按原图左上角坐标逐个定义关节支点与轮廓。先按脚线分脚部与躯干，再按遮挡顺序处理头、手、冠饰、尾巴、翅膀和下颌 |
+| ActorJoints.json | 记录每个部件的原图矩形、支点与图集坐标。由切分工具生成 |
+| ActorPose.cs | 管理轻型、近战、持械、重型、施法、翼类、兽型和卷轴的节奏，角度使用顺时针方向，位移以原图像素计 |
+| PixelActorImage.cs | 组合各关节姿势，按整数网格生成 UI 网格。待机以每秒 12 次采样，技能由事件进度驱动，低动效使用静止姿势 |
+| GameRoot.ActorMotion.cs | 决定预备、命中停顿、施法蓄能、弹道、收势、落地、死亡、胜利与首领变身的衔接 |
+
+更换立绘时先更新原图和原始帧尺寸，再修改 Roster 的切分点。用下列命令从项目根目录重建部件。只会覆盖 ActorJoints.png 和 ActorJoints.json。
+
+```powershell
+[Environment]::CurrentDirectory = (Get-Location).Path
+Add-Type -Path .\Tools\FestivalRig.cs -ReferencedAssemblies System.Drawing,System.Web.Extensions,System.Core
+[FestivalRig]::Bake()
+```
+
+使用 Unity 菜单 Sleigh → Verify Actor Motion 检查所有形态的纹理边界、各状态的相对关节位移、网格预算和回收复位。静止姿势下，按图集顺序叠放各部件后应与原图逐像素一致。动作升级前的版本保存在 `backup/pre-actor-motion-20261222`。

@@ -129,6 +129,7 @@ namespace Sleigh.Editor
                 SleighRuleChecks.VerifyTheme();
                 SleighRuleChecks.Verify();
                 SleighFestivalChecks.Verify();
+                SleighActorChecks.Verify();
                 SleighViewportChecks.Check();
                 SleighTransitionChecks.Check();
                 SleighPolishChecks.Verify();

@@ -11,6 +11,7 @@ namespace Sleigh
         struct Effect
         {
             public bool active, travelling;
+            public bool converging, landing;
             public Style style;
             public Vector2 from, to;
             public float age, life, strength;
@@ -58,6 +59,21 @@ namespace Sleigh
                 strength = Mathf.Clamp(strength, .75f, 1.4f), variant = sequence++ };
             cursor = (cursor + 1) % effects.Length; SetVerticesDirty();
         }
+        public void Gather(Style style, Vector2 centre, float duration)
+        {
+            if (reduced) return;
+            int slot = cursor;
+            Play(style, centre, centre);
+            effects[slot].converging = true;
+            effects[slot].life = Mathf.Max(.04f, duration);
+        }
+        public void Footfall(Vector2 feet, bool boss)
+        {
+            if (reduced) return;
+            int slot = cursor;
+            Play(Style.Gong, feet, feet, false, boss ? 1.38f : .95f);
+            effects[slot].landing = true;
+        }
         public void ClearEffects()
         {
             for (int i = 0; i < effects.Length; i++) effects[i].active = false;
@@ -87,7 +103,32 @@ namespace Sleigh
                 var e = effects[i]; if (!e.active) continue;
                 float t = e.age / e.life;
                 var ink = Ink(e.style); ink.a = Mathf.Min(1, (1 - t) * 3);
-                if (e.travelling) Flight(vh, e, t, ink);
+                if (e.converging)
+                {
+                    for (int j = 0; j < 8; j++)
+                    {
+                        float angle = t * 3.5f + .785398f * j;
+                        var axis = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                        var p = e.to + axis * (4 + (1-t) * (24 + (j%3)*5));
+                        Stroke(vh, p, p + axis * 3, 2, ink);
+                    }
+                    Star(vh, e.to, 2 + 7*t, ink);
+                }
+                else if (e.landing)
+                {
+                    float span = e.strength * (12 + 46 * (1 - (1-t)*(1-t)));
+                    for (int j = -1; j <= 1; j += 2)
+                    {
+                        var edge = e.to + new Vector2(j * span, -1);
+                        Stroke(vh, edge, edge - new Vector2(j * (15 - 10*t), 0), 2, ink);
+                        for (int n = 0; n < 5; n++)
+                        {
+                            float h = Mathf.Sin(t * Mathf.PI) * (5 + n*2);
+                            Box(vh, edge.x - j * n * 6, edge.y - h, 3, 2, ink);
+                        }
+                    }
+                }
+                else if (e.travelling) Flight(vh, e, t, ink);
                 else Impact(vh, e, t, ink);
             }
         }

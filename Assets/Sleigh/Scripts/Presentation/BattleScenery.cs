@@ -14,6 +14,7 @@ namespace Sleigh
         public int NearShift { get; private set; }
         public int MidShift { get; private set; }
         public int FarShift { get; private set; }
+        public float Eclipse { get; private set; }
         int ripple;
         float gaze, focus, kick;
         BattleWeather weather;
@@ -39,6 +40,7 @@ namespace Sleigh
             var stage = Ensure<BattleScenery>(image);
             stage.Place = place;
             stage.focus = stage.gaze = stage.kick = 0;
+            stage.Eclipse = 0;
             stage.Pose(0, true);
             image.SetVerticesDirty();
             stage.weather = Ensure<BattleWeather>(Acquire(bg, "Court scenery", "Moving air and edge foliage"));
@@ -63,6 +65,11 @@ namespace Sleigh
         }
 
         public void LookAt(float x) => gaze = Mathf.Clamp((320 - x) / 265, -1, 1);
+        public void SetEclipse(float phase)
+        {
+            Eclipse = Mathf.Clamp01(phase);
+            if (weather) weather.SetVerticesDirty();
+        }
         public void Strike(float sign, float strength) => kick = sign * Mathf.Clamp01(strength);
         public void Pose(float time, bool still)
         {

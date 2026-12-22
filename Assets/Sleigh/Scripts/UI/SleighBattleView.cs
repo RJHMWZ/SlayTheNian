@@ -49,22 +49,20 @@ namespace Sleigh
         sealed class ActorVisual
         {
             static readonly int FlashProperty = Shader.PropertyToID("_Flash");
-            public Unit unit, frame; public RectTransform root, hud, shadow; public float tilt, nextFloat, slide, laneShift; public int floatLane; public Image art, ghostFill, healthFill, previewFill;
+            public Unit unit, frame; public RectTransform root, hud, shadow; public float nextFloat, slide, laneShift; public int floatLane; public Image art, ghostFill, healthFill, previewFill;
             public Image[] hearts, pips, pipPreview; public PixelLabel hpLabel, intentLabel;
             public float x, y = 226, offsetX, offsetY, sx = 1, sy = 1, alpha = 1, flash, ghost, ghostDelay, allyWidth = 76;
             public bool hidden;
+            public PixelActorImage Body => (PixelActorImage)art;
             float lastFlash = float.NaN;
             public float Height => art ? art.rectTransform.sizeDelta.y : 70;
             public float Width => art ? art.rectTransform.sizeDelta.x : 60;
             public void Tick(bool reduced)
             {
                 if (!root || hidden || !art) return;
-                float dt = Time.unscaledDeltaTime, breath = reduced ? 0 : Mathf.Sin(Time.unscaledTime * 2.2f + x) * .018f;
+                float dt = Time.unscaledDeltaTime;
                 root.anchoredPosition = new Vector2(Mathf.Round(x + (reduced ? 0 : offsetX)), -Mathf.Round(y + (reduced ? 0 : offsetY)));
-                // Snap idle breathing to whole rows of the source sprite. Keep lunges fluid.
-                float idleHeight = Mathf.Max(1, Height);
-                root.localScale = reduced ? Vector3.one : new Vector3(sx, sy * (1 + Mathf.Round(breath * idleHeight) / idleHeight), 1);
-                root.localRotation = reduced || tilt == 0 ? Quaternion.identity : Quaternion.Euler(0, 0, tilt);
+                root.localScale = reduced ? Vector3.one : new Vector3(sx, sy, 1);
                 if (shadow)
                 {
                     float attachment = reduced ? 1 : Mathf.Clamp01(alpha + offsetY / 65);
@@ -219,6 +217,7 @@ namespace Sleigh
         {
             var u = a.frame; var f = DB.Frame(u.IsPlayer ? "Claus" : "Enemy", u.IsPlayer ? DB.CharacterArt(u.Id) : u.Id);
             a.art.sprite = DB.Sprite(u.IsPlayer ? "Claus" : "Enemy", u.IsPlayer ? DB.CharacterArt(u.Id) : u.Id);
+            a.Body.Bind(u.IsPlayer ? DB.CharacterArt(u.Id) : u.Id, a.x);
             FitActor(a);
             a.art.rectTransform.pivot = new Vector2(f.pivotX, 1 - f.pivotY); ConfigureHearts(a);
         }
@@ -536,6 +535,7 @@ namespace Sleigh
             stage.CoverScreen(barrier.rectTransform);
             var cues = battle.Cues.ToArray(); battle.Cues.Clear(); ActorVisual lunging = null; bool enemySequence = false;
             Gift effectGift = null; var impactStyle = FestivalBattleEffects.Style.Slash; bool attackPending = false;
+            Unit lastAttacker = null;
             for (int index = 0; index < cues.Length; index++)
             {
                 var cue = cues[index]; if (ScreenName != "Combat") break;
@@ -592,37 +592,34 @@ namespace Sleigh
                 }
                 if (cue.kind == "attack")
                 {
-                    impactStyle = cue.frame.IsPlayer && effectGift != null
-                        ? FestivalBattleEffects.ForGift(effectGift.Id, effectGift.Def.type) : FestivalBattleEffects.Style.Slash;
+                    bool guest = assistingGuest && cue.frame.IsPlayer;
+                    impactStyle = AttackInk(cue,effectGift,guest);
                     attackPending = true;
-                    if (assistingGuest && cue.frame.IsPlayer)
+                    if (guest)
                     {
-                        yield return Tween(.07f / speed, p => { guestKick = 16 * EaseOut(p); assistingGuest.rectTransform.anchoredPosition = new Vector2(guestHomeX + guestKick, -226); });
-                        FestivalFlight(impactStyle, cue.unit, cue.target); if (!reduceMotion) yield return Wait(.12f); continue;
+                        var helper = (PixelActorImage)assistingGuest;
+                        if (!reduceMotion)
+                        {
+                            yield return Tween(.08f / speed, p => helper.Show(ActorState.Prepare,p));
+                            yield return Tween(.09f / speed, p => {
+                                helper.Show(ActorState.Attack,p);
+                                guestKick = 16 * EaseOut(p);
+                                helper.rectTransform.anchoredPosition = new Vector2(guestHomeX + guestKick, -226);
+                            });
+                            FestivalFlight(impactStyle, cue.unit, cue.target);
+                            yield return Wait(.12f);
+                        }
+                        continue;
                     }
-                    float direction = cue.frame.IsPlayer || cue.frame.Charmed ? 1 : -1;
-                    if (a != null && !reduceMotion)
+                    int amount = index+1 < cues.Length && cues[index+1].kind == "hit" ? cues[index+1].n : 0;
+                    if (a != null)
                     {
-                        bool player = cue.frame.IsPlayer;
-                        if (!player) sound.Play("windup");
-                        yield return Tween((player ? .063f : .135f) / speed, p =>
-                        {
-                            a.offsetX = -direction * 9 * p; a.tilt = direction * 6 * p;
-                            a.sx = 1 + .11f * p; a.sy = 1 - .13f * p;
-                        });
-                        Burst(a.x - direction * 12, 222, Hex(0xffb360), 5, true);
-                        yield return Tween(.085f / speed, p =>
-                        {
-                            float t = EaseOut(p);
-                            a.offsetX = direction * Mathf.Lerp(-9, player ? 38 : a.x > 485 && enemyLine.Count > 1 ? 15 : 27, t);
-                            a.offsetY = -Mathf.Sin(p * Mathf.PI) * 6;
-                            a.sx = Mathf.Lerp(1.11f, 1.04f, t); a.sy = Mathf.Lerp(.87f, 1.05f, t);
-                            a.tilt = direction * Mathf.Lerp(6, -9, t);
-                        });
+                        var style = StrikeType(a,impactStyle,amount);
+                        yield return PerformStrike(a,cue,style,impactStyle,speed,lastAttacker == cue.unit);
+                        lunging = a;
                     }
-                    FestivalFlight(impactStyle, cue.unit, cue.target);
-                    if (!reduceMotion) yield return Wait(.12f);
-                    lunging = a; continue;
+                    lastAttacker = cue.unit;
+                    continue;
                 }
                 if (cue.kind == "hit" || cue.kind == "blocked")
                 {
@@ -643,8 +640,11 @@ namespace Sleigh
                     if (a != null)
                     {
                         Burst(a.x, 226 - a.Height * .55f, FestivalBattleEffects.Ink(hitStyle), 6 + Mathf.Min(14, cue.n));
-                        // Present contact on this frame, before the impact hold.
-                        if (!reduceMotion && cue.n > 0) { a.flash = .83f; a.sx = 1.12f; a.sy = .9f; a.tilt = cue.frame.IsPlayer ? 8 : -8; }
+                        if (!reduceMotion)
+                        {
+                            a.Body.Show(cue.kind == "blocked" ? ActorState.Block : large ? ActorState.CriticalHit : ActorState.Hit,0);
+                            a.flash = cue.n > 0 ? .76f : .12f;
+                        }
                     }
                     if (battleScenery && !reduceMotion)
                         battleScenery.Strike(cue.frame.IsPlayer ? 1 : -1, ShakeScale * (large ? .98f : .56f));
@@ -653,38 +653,40 @@ namespace Sleigh
                     if (!reduceMotion && cue.n > 0) { hitPause = finishing ? .095f : large ? .072f : .036f; yield return Wait(hitPause / speed); hitPause = 0; }
                     if (a != null)
                     {
-                        float recoil = (cue.frame.IsPlayer ? -1 : 1) * Mathf.Min(18, 5 + cue.n * .6f), startLunge = lunging?.offsetX ?? 0;
-                        float lean = lunging?.tilt ?? 0;
-                        yield return Tween((large ? .205f : .145f) / speed, p =>
+                        var reaction = cue.kind == "blocked" ? ActorState.Block : large ? ActorState.CriticalHit : ActorState.Hit;
+                        float weight = Solid(a) ? .37f : 1;
+                        if (reaction == ActorState.Block) weight *= .4f;
+                        float recoil = (cue.frame.IsPlayer || cue.frame.Charmed ? -1 : 1) * weight * Mathf.Min(18,5+cue.n*.6f);
+                        float startLunge = lunging?.offsetX ?? 0;
+                        float duration = large ? .22f : lunging != null && lunging.Body.Style == ActorStyle.Quick ? .115f : .152f;
+                        float contact = a.flash;
+                        if (lunging != null && lunging != a) lunging.Body.Recover(0);
+                        if (assistingGuest is PixelActorImage guestStart) guestStart.Recover(0);
+                        yield return Tween(duration / speed, p =>
                         {
-                            a.flash = Mathf.Max(0, 1 - p * 2.6f) * (cue.n > 0 ? .83f : 0);
-                            a.tilt = (cue.frame.IsPlayer ? 8 : -8) * (1 - BackOut(p));
-                            a.offsetY = -Mathf.Sin(p * Mathf.PI) * (large ? 9 : 3);
-                            a.offsetX = recoil * (1 - BackOut(p)); a.sx = 1 + .15f * (1 - p); a.sy = 1 - .12f * (1 - p);
+                            a.Body.Show(reaction,p);
+                            a.flash = Mathf.Max(0, 1 - p * 2.6f) * contact;
+                            a.offsetY = -Mathf.Sin(p * Mathf.PI) * (large ? 7 : 3) * weight;
+                            a.offsetX = recoil * (1 - BackOut(p));
                             if (assistingGuest) assistingGuest.rectTransform.anchoredPosition = new Vector2(guestHomeX + guestKick * (1 - EaseOut(p)), -226);
-                            if (lunging != null && lunging != a) { lunging.offsetX = startLunge * (1 - EaseOut(p)); lunging.tilt = lean * (1 - EaseOut(p)); lunging.sx = Mathf.Lerp(1.04f, 1, p); lunging.sy = Mathf.Lerp(1.05f, 1, p); } });
-                        a.flash = a.tilt = a.offsetX = a.offsetY = 0; a.sx = a.sy = 1;
+                            if (assistingGuest is PixelActorImage guestArm) guestArm.Recover(p);
+                            if (lunging != null && lunging != a)
+                            {
+                                lunging.offsetX = startLunge * (1 - EaseOut(p));
+                                lunging.Body.Recover(p);
+                            }
+                        });
+                        a.flash = a.offsetX = a.offsetY = 0; a.Body.Relax();
                     }
-                    if (lunging != null) { lunging.offsetX = lunging.offsetY = lunging.tilt = 0; lunging.sx = lunging.sy = 1; lunging = null; }
+                    if (assistingGuest is PixelActorImage helperBody) helperBody.Relax();
+                    if (lunging != null) { lunging.offsetX = lunging.offsetY = 0; lunging.Body.Relax(); lunging = null; }
                     guestKick = 0;
                     continue;
                 }
                 if (cue.kind == "death")
                 {
-                    sound.Play("death"); if (a != null)
-                    { if (a.hud) a.hud.gameObject.SetActive(false); Burst(a.x, 226 - a.Height / 2, White, 24); stage.Impact(3, .03f);
-                        if (!reduceMotion)
-                        {
-                            FestivalEffect(FestivalBattleEffects.Style.Firecracker, cue.unit, 1.36f);
-                            Burst(a.x, 220, Gold, 27, true);
-                        }
-                        yield return Tween(.38f / speed, p =>
-                        {
-                            a.flash = Mathf.Clamp01(p * 3); a.alpha = Mathf.Clamp01(1.35f - p * 1.5f);
-                            a.offsetY = -EaseOut(p) * 25; a.tilt = p * -13;
-                            a.sx = Mathf.Max(.05f, 1 - p * p); a.sy = 1 + .12f * Mathf.Sin(p * Mathf.PI);
-                        });
-                        a.hidden = true; Release(a.shadow); Release(a.root); actors.Remove(cue.unit); }
+                    sound.Play("death");
+                    if (a != null) yield return Fallen(a,speed);
                     continue;
                 }
                 if (cue.kind == "charm")
@@ -705,10 +707,7 @@ namespace Sleigh
                 }
                 if (cue.kind == "transform")
                 {
-                    sound.Duck(.25f); sound.Play("transform");
-                    for (int i = 0; i < 8; i++) { if (a != null) a.flash = i % 2; stage.Impact(3 + i, .01f * i); Burst(a?.x ?? 452, 176, i % 2 == 0 ? Red : Hex(0x222222), 16, true); yield return Wait(.17f); }
-                    stage.Flash(Red, .8f, .6f); stage.Impact(12, .08f); if (a != null) { UpdateActorArt(a); a.flash = 0; a.sx = a.sy = .6f; yield return Tween(.5f, p => a.sx = a.sy = .6f + .4f * BackOut(p)); BuildUnitHud(a); }
-                    sound.Duck(1); yield return Banner("KRAMPUS", cue.text, Red, .95f); continue;
+                    yield return ChangePhase(a,cue); continue;
                 }
                 if (cue.kind == "friend" || cue.kind == "zodiac") { if (cue.kind == "zodiac") sound.Play("zodiac"); yield return Guest(cue.text, DB.Enemies[cue.text].name + (cue.kind == "zodiac" ? "·拜年助阵" : "")); continue; }
                 if (cue.kind == "guestExit") { yield return GuestExit(); continue; }
@@ -718,6 +717,7 @@ namespace Sleigh
                 {
                     sound.Music(null); sound.Play(cue.kind);
                     if (cue.kind == "victory") stage.particles.Confetti(new Vector2(320, 110), 90); else stage.Flash(Color.black, .6f, 1.2f);
+                    yield return Celebration(cue.kind == "victory");
                     yield return Banner(cue.kind == "victory" ? "VICTORY!" : "GAME HO-HO-HOVER!", cue.text, cue.kind == "victory" ? Gold : Red, 1); continue;
                 }
                 if (cue.kind == "banner" || cue.kind == "turn")
@@ -726,7 +726,7 @@ namespace Sleigh
                     yield return Banner(CharacterText(cue.text), "", cue.text.StartsWith("ENEMY") ? Red : Gold, .35f); continue;
                 }
                 if (cue.kind == "say") { yield return Say(a, CharacterText(cue.text)); continue; }
-                if (cue.kind == "move") { Floating(cue.unit, cue.text, cue.frame.Charmed ? Pink : Gold, .9f); yield return Wait(.22f / speed); continue; }
+                if (cue.kind == "move") { lastAttacker = null; yield return EnemyMove(a, cue, speed); continue; }
                 if (cue.kind == "wrapBreak") { sound.Play("blockHit"); Floating(cue.unit, cue.text, Ice, .8f); Burst(a?.x ?? 150, 190, Ice, 18); continue; }
                 sound.Play(cue.kind);
                 if (cue.kind == "heal") FestivalEffect(FestivalBattleEffects.Style.Heal, cue.unit ?? battle.Player);
@@ -739,9 +739,15 @@ namespace Sleigh
                 if (cue.n != 0) text = (cue.n > 0 ? "+" : "") + cue.n + " " + text;
                 Color tint = cue.kind == "heal" ? Green : cue.kind == "block" ? Ice : cue.kind == "debuff" || cue.kind == "hate" || cue.kind == "soft" ? Pink : Gold;
                 if (!string.IsNullOrEmpty(text)) Floating(cue.unit ?? battle.Player, text, tint, .85f);
-                if (a != null && (cue.kind == "heal" || cue.kind == "buff" || cue.kind == "debuff" || cue.kind == "block" || cue.kind == "soft" || cue.kind == "love"))
-                { Burst(a.x, cue.kind == "buff" || cue.kind == "heal" ? 220 : 226 - a.Height / 2, tint, cue.kind == "soft" ? 30 : 14, true); a.sx = cue.kind == "debuff" ? .9f : .94f; a.sy = 1.12f;
-                    float sx = a.sx, sy = a.sy; yield return Tween(.14f / speed, p => { a.sx = Mathf.Lerp(sx, 1, p); a.sy = Mathf.Lerp(sy, 1, p); }); }
+                bool cast = cue.kind == "cast" || cue.kind == "blessing" || cue.kind == "potion";
+                if (a != null && (cast || cue.kind == "heal" || cue.kind == "buff" || cue.kind == "debuff"
+                    || cue.kind == "block" || cue.kind == "soft" || cue.kind == "love"))
+                {
+                    var state = cast ? ActorState.Cast : cue.kind == "block" ? ActorState.Defend
+                        : cue.kind == "debuff" ? ActorState.Debuff : ActorState.Buff;
+                    Burst(a.x, state == ActorState.Buff ? 220 : 226 - a.Height / 2, tint, cast ? 18 : 12, true);
+                    yield return SkillPose(a,state,(cast ? .29f : .19f) / speed,FestivalBattleEffects.Style.Blessing);
+                }
                 else yield return Wait(.06f / speed);
             }
             // Recompose once after a chain resolves, never between two hits of one card.
@@ -795,22 +801,30 @@ namespace Sleigh
                 x = Mathf.Clamp((target.x + HeroX) / 2 + 30, 140, 520);
                 y = 186 - target.Height * .5f;
             }
+            var style = FestivalBattleEffects.ForGift(gift.Id, gift.Def.type);
+            bool spell = !reduceMotion && gift.Def.type != "atk" && style != FestivalBattleEffects.Style.Guard;
+            PixelActorImage caster = spell && actors.TryGetValue(battle.Player,out var hero) ? hero.Body : null;
+            if (caster) BattleEffects().Gather(style,EffectCenter(battle.Player)+Vector2.right*22,.14f);
             if (reduceMotion) card.anchoredPosition = new Vector2(x, -y);
             else yield return Tween(.14f, p =>
             {
+                if (caster) caster.Show(ActorState.Cast,p);
                 float t = EaseOut(p);
                 card.anchoredPosition = new Vector2(Mathf.Lerp(start.x, x, t), -Mathf.Lerp(start.y, y, t) + Mathf.Sin(p * Mathf.PI) * 12);
                 card.localScale = Vector3.one * Mathf.Lerp(.9f, 1.08f, t);
             });
             sound.Play("unwrap");
-            var style = FestivalBattleEffects.ForGift(gift.Id, gift.Def.type);
             if (gift.Def.type != "atk" && gift.Def.target != "e" && style != FestivalBattleEffects.Style.Guard
                 && style != FestivalBattleEffects.Style.Heal && style != FestivalBattleEffects.Style.Summon)
                 FestivalEffect(style, battle.Player);
             Burst(x, y, FestivalBattleEffects.Ink(style), 10);
             // The tear continues behind the attack. Do not serialize the entire effect with the windup.
             StartCoroutine(FinishGift(card, group));
-            yield return Wait(reduceMotion ? .045f : .09f);
+            if (caster)
+            {
+                caster.Recover(0); yield return Tween(.09f,caster.Recover); caster.Relax();
+            }
+            else yield return Wait(reduceMotion ? .045f : .09f);
         }
         IEnumerator FinishGift(RectTransform card, CanvasGroup group)
         {
