@@ -5,13 +5,15 @@ namespace Sleigh
 {
     // Fixed-size, unscaled-time effects. One canvas mesh, no textures, materials or per-effect objects.
     [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class FestivalBattleEffects : MaskableGraphic
+    public sealed partial class FestivalBattleEffects : MaskableGraphic
     {
         public enum Style { Firecracker, Slash, Pierce, Frost, Gong, Sweep, Guard, Heal, Blessing, Seal, Summon }
         struct Effect
         {
             public bool active, travelling;
             public bool converging, landing;
+            public Accent accent;
+            public float side;
             public Style style;
             public Vector2 from, to;
             public float age, life, strength;
@@ -103,7 +105,8 @@ namespace Sleigh
                 var e = effects[i]; if (!e.active) continue;
                 float t = e.age / e.life;
                 var ink = Ink(e.style); ink.a = Mathf.Min(1, (1 - t) * 3);
-                if (e.converging)
+                if (e.accent != Accent.None) DrawAccent(vh, e, t, ink);
+                else if (e.converging)
                 {
                     for (int j = 0; j < 8; j++)
                     {
@@ -173,6 +176,29 @@ namespace Sleigh
                 Box(vh, p.x - 2, p.y - 2, 5 - i * .45f, 5 - i * .45f, tail);
             }
             var head = OnArc(e, t);
+            if (e.style == Style.Pierce || e.style == Style.Slash || e.style == Style.Sweep)
+            {
+                Vector2 axis = (e.to - e.from).normalized;
+                Vector2 across = new Vector2(-axis.y, axis.x);
+                var core = PixelUI.White; core.a = ink.a;
+                if (e.style == Style.Pierce)
+                {
+                    Stroke(vh, head - axis * 48, head + axis * 5, 3, ink);
+                    Stroke(vh, head - axis * 28, head + axis * 6, 2, core);
+                    for (int sign = -1; sign <= 1; sign += 2)
+                        Stroke(vh, head + axis * 5, head - axis * 8 + across * (5 * sign), 3, ink);
+                }
+                else
+                {
+                    for (int j = -7; j <= 7; j++)
+                    {
+                        var pt = head + across * (j * 3) - axis * (.39f * j * j);
+                        Box(vh, pt.x - 2, pt.y - 1, 5, 4, ink);
+                        Box(vh, pt.x, pt.y, 3, 2, core);
+                    }
+                }
+                return;
+            }
             if (e.style == Style.Firecracker)
             {
                 Box(vh, head.x - 4, head.y - 6, 8, 12, PixelUI.Red);

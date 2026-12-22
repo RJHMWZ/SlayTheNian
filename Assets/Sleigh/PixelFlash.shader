@@ -5,6 +5,7 @@ Shader "Sleigh/UI Pixel Flash"
         [PerRendererData] _MainTex ("Sprite Texture", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
         _Flash ("Flash", Range(0,1)) = 0
+        _Fray ("Pixel breakup", Range(0,1)) = 0
         _FlashColor ("Flash Color", Color) = (1,1,1,1)
         _StencilComp ("Stencil Comparison", Float) = 8
         _Stencil ("Stencil ID", Float) = 0
@@ -32,7 +33,7 @@ Shader "Sleigh/UI Pixel Flash"
             #include "UnityUI.cginc"
             struct appdata { float4 vertex : POSITION; float4 color : COLOR; float2 texcoord : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f { float4 vertex : SV_POSITION; fixed4 color : COLOR; float2 texcoord : TEXCOORD0; float4 worldPosition : TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
-            sampler2D _MainTex; fixed4 _Color, _TextureSampleAdd, _FlashColor; float4 _ClipRect; float _Flash;
+            sampler2D _MainTex; fixed4 _Color, _TextureSampleAdd, _FlashColor; float4 _ClipRect; float _Flash, _Fray; float4 _MainTex_TexelSize;
             v2f vert(appdata v)
             {
                 v2f o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
@@ -50,6 +51,15 @@ Shader "Sleigh/UI Pixel Flash"
                 c.rgb=max(c.rgb,ink);
                 c*=i.color;
                 c.rgb=lerp(c.rgb,_FlashColor.rgb,saturate(_Flash));
+                if (_Fray > 0)
+                {
+                    // Threshold in sprite texels. Clusters stay attached to the animated limbs.
+                    float2 cell = floor(i.texcoord * _MainTex_TexelSize.zw / 3);
+                    float noise = frac(52.982 * frac(dot(cell, float2(.06711,.00584))));
+                    float remaining = noise - _Fray;
+                    c.a *= step(0, remaining);
+                    c.rgb = lerp(c.rgb, half3(1,.55,.12), 1 - step(.115, remaining));
+                }
                 #ifdef UNITY_UI_CLIP_RECT
                 c.a*=UnityGet2DClipping(i.worldPosition.xy,_ClipRect);
                 #endif

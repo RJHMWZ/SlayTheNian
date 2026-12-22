@@ -25,6 +25,9 @@ namespace Sleigh
         public string kind, text; public Unit unit, target; public int n;
         public Unit frame, targetFrame;
         public Gift gift;
+        // Playback metadata only. Preserve the actual amount absorbed even when
+        // power-ready or dialogue cues intervene before the contact frame.
+        public int absorbed, wave = -1;
         public int playerHp, playerMaxHp, energy, power, cookies, spirit, drawCount, discardCount, consumedCount;
         public BattleCue(string kind, Unit unit = null, int n = 0, string text = null, Unit target = null)
         { this.kind = kind; this.unit = unit; this.n = n; this.text = text; this.target = target; }
@@ -119,6 +122,7 @@ namespace Sleigh
             int oldBlock = u.Block; u.Block -= blocked; u.Hp -= loss;
             if (u.IsPlayer) { Charge("hurt", loss); Charge("blocked", blocked); }
             Cue(loss > 0 ? "hit" : "blocked", u, loss, blocked > 0 ? blocked + " WRAP" : null);
+            Cues[Cues.Count - 1].absorbed = blocked;
             if (blocked >= 4 && oldBlock > 0 && u.Block == 0) Cue("wrapBreak", u, blocked, "WRAP BROKEN!");
             Sync(); if (u.Hp <= 0) Kill(u);
         }
@@ -138,9 +142,13 @@ namespace Sleigh
             Relics("enemyDie");
         }
         public void Strike(Unit src, Unit tgt, int n, bool thorns = true)
+            => StrikeInWave(src, tgt, n, thorns, -1);
+        void StrikeInWave(Unit src, Unit tgt, int n, bool thorns, int wave)
         {
             if (src == null || src.Dead || tgt == null || tgt.Dead || tgt.Pending || Ended) return;
-            Cue("attack", src, 0, null, tgt); Damage(tgt, DamageCalc(src, tgt, n));
+            Cue("attack", src, 0, null, tgt);
+            Cues[Cues.Count - 1].wave = wave;
+            Damage(tgt, DamageCalc(src, tgt, n));
             if (thorns && tgt.S("holly") > 0 && !src.Dead && src.Hp > 0) Damage(src, tgt.S("holly"));
         }
         public void Attack(Unit target, int n, int hits = 1, bool random = false, bool thorns = true)
@@ -149,7 +157,7 @@ namespace Sleigh
             { if (random || target == null || target.Dead || target.Pending || target.Charmed) target = RandomFoe(); if (target == null || Ended) return; Strike(Player, target, n, thorns); }
         }
         public void AttackAll(int n, int hits = 1)
-        { for (int i = 0; i < hits && !Ended; i++) foreach (var f in Foes().Where(x => !x.Pending)) Strike(Player, f, n); }
+        { for (int i = 0; i < hits && !Ended; i++) foreach (var f in Foes().Where(x => !x.Pending)) StrikeInWave(Player, f, n, true, i); }
         public void Draw(int n)
         {
             for (int i = 0; i < n; i++)

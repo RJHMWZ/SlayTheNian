@@ -108,6 +108,32 @@ namespace Sleigh
             scheduled[channel] = true;
             gains[channel] = from[channel] = 0; Fade(channel, 1, .5f); SetVolumes();
         }
+        public void StrikeSound(ImpactBeat beat, bool release)
+        {
+            float pitch = beat.Pitch;
+            float gain = beat.ContinueWave ? .58f : beat.Middle ? .8f : 1;
+            if (release)
+            {
+                if (beat.first) PlayEffect("whoosh", 0, pitch * (beat.heavy ? .83f : 1.12f), gain * .65f);
+                return;
+            }
+            if (beat.absorbed > 0)
+            {
+                PlayEffect("blockHit", 0, pitch, beat.blocked ? .97f : .61f);
+                if (beat.broken) PlayEffect("clink", 0, 1.22f, .85f);
+            }
+            if (beat.blocked) return;
+            PlayEffect(beat.loss > 0 ? "hit" : "whiff", beat.loss, pitch, gain);
+            if (beat.loss <= 0) return;
+            if (beat.heavy && beat.last) PlayEffect("crit", 0, beat.final ? .82f : .94f, .78f);
+            switch (beat.ink)
+            {
+                case FestivalBattleEffects.Style.Firecracker: PlayEffect("firecracker", 0, pitch, gain * .64f); break;
+                case FestivalBattleEffects.Style.Gong: PlayEffect("bell", 79, pitch, .76f); break;
+                case FestivalBattleEffects.Style.Frost: PlayEffect("clink", 0, pitch * 1.15f, .68f); break;
+                case FestivalBattleEffects.Style.Sweep: if (beat.last) PlayEffect("thud", 0, pitch * .89f, .62f); break;
+            }
+        }
         public void Paper(int order, bool landing = false)
         {
             // Separate paper flick and quiet contact. Both share the SFX gate and mixer.

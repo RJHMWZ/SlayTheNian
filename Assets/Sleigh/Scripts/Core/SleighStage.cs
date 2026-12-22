@@ -36,7 +36,26 @@ namespace Sleigh
         public int bakeVersion;
         float flashAlpha, flashFade = 5, transitionAlpha, shake, punch;
         Color flashColor;
-        float impactAge, impactDirection;
+        float impactAge, impactDirection, framing, desiredFrame;
+        public void FrameBattle(float zoom)
+        {
+            float weight = GameRoot.Instance ? GameRoot.Instance.ShakeScale : 1;
+            desiredFrame = Mathf.Clamp(zoom, -.055f, .06f) * weight;
+        }
+        void ApplyBattleCamera(float zoom, Vector2 offset)
+        {
+            // Actor plane and local effects share one transform. Input, cards,
+            // target hotspots, text and the full-screen overlays stay in screen space.
+            Vector3 scale = Vector3.one * (1 + zoom);
+            var pivot = new Vector2(320, -180);
+            worldLayer.anchoredPosition = pivot + offset;
+            worldLayer.localScale = scale;
+            if (battleEffects)
+            {
+                battleEffects.rectTransform.anchoredPosition = offset - pivot * zoom;
+                battleEffects.rectTransform.localScale = scale;
+            }
+        }
         public View Show(string name)
         {
             View selected = null;
@@ -48,7 +67,7 @@ namespace Sleigh
             if (battleEffects) battleEffects.ClearEffects();
             if (arrowRoot) arrowRoot.gameObject.SetActive(false); if (reactionIcon) reactionIcon.gameObject.SetActive(false);
             if (bannerRoot) bannerRoot.gameObject.SetActive(false); if (bubbleRoot) bubbleRoot.gameObject.SetActive(false); if (lowHealthRoot) lowHealthRoot.gameObject.SetActive(false);
-            worldLayer.anchoredPosition = new Vector2(320, -180); worldLayer.localScale = Vector3.one;
+            framing = desiredFrame = 0; ApplyBattleCamera(0, Vector2.zero);
             return selected;
         }
         public void Flash(Color color, float alpha = .2f, float seconds = .2f)
@@ -123,13 +142,16 @@ namespace Sleigh
             flashAlpha = Mathf.Max(0, flashAlpha - dt * flashFade); transitionAlpha = Mathf.Max(0, transitionAlpha - dt * 5);
             if (flashOverlay) flashOverlay.color = new Color(flashColor.r, flashColor.g, flashColor.b, reduced ? 0 : flashAlpha);
             if (transitionOverlay) { transitionOverlay.color = new Color(0, 0, 0, transitionAlpha); transitionOverlay.raycastTarget = transitionAlpha > .12f; }
-            impactAge += dt;
             shake = shake < .1f ? 0 : shake * Mathf.Exp(-15 * dt);
             punch = punch < .001f ? 0 : punch * Mathf.Exp(-12 * dt);
             if (worldLayer)
             {
-                worldLayer.anchoredPosition = new Vector2(320, -180) + (reduced ? Vector2.zero : new Vector2(Mathf.Round(impactDirection * Mathf.Sin(impactAge * 82) * shake), Mathf.Round(Mathf.Sin(impactAge * 65) * shake * .45f)));
-                worldLayer.localScale = Vector3.one * (1 + (reduced ? 0 : punch));
+                framing = reduced ? 0 : Mathf.Lerp(framing, desiredFrame, 1 - Mathf.Exp(-14 * dt));
+                if (Mathf.Abs(framing) < .0005f && desiredFrame == 0) framing = 0;
+                var offset = new Vector2(Mathf.Round(impactDirection * Mathf.Cos(impactAge * 67) * shake),
+                    Mathf.Round(Mathf.Sin(impactAge * 52) * shake * .37f));
+                ApplyBattleCamera(reduced ? 0 : framing + punch, reduced ? Vector2.zero : offset);
+                impactAge += dt;
             }
         }
     }

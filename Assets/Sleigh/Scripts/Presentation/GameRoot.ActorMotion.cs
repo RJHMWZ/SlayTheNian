@@ -36,40 +36,80 @@ namespace Sleigh
 
         // All presentation is driven by the captured combat events. Never reroll damage
         // or select a new target while the simulation is ahead of the visible action.
-        IEnumerator PerformStrike(ActorVisual a, BattleCue cue, ActorState state, Fx style, float speed, bool repeat)
+        IEnumerator PerformStrike(ActorVisual a, BattleCue cue, ActorState state, ImpactBeat beat, float speed, bool guest)
         {
             if (reduceMotion || a == null) yield break;
-            bool boss = Boss(a.frame), heavy = state == ActorState.HeavyAttack;
+            bool boss = Boss(a.frame), heavy = beat.heavy || state == ActorState.HeavyAttack;
             bool swift = a.Body.Style == ActorStyle.Quick, magic = state == ActorState.Cast;
-            float side = cue.frame.IsPlayer || cue.frame.Charmed ? 1 : -1;
-            float wind = boss ? .36f : magic ? .245f : heavy ? .215f : swift ? .09f : .13f;
-            float action = boss ? .16f : heavy ? .124f : swift ? .073f : .094f;
-            if (cue.frame.IsPlayer) wind *= .82f;
-            if (repeat) wind *= .54f;
-            float reach = cue.frame.IsPlayer ? 37 : a.x > 485 && enemyLine.Count > 1 ? 13 : boss ? 41 : swift ? 32 : 25;
-            float withdraw = heavy ? 12 : swift ? 10 : 7;
-            if (!cue.frame.IsPlayer) sound.Play("windup");
-            var focus = new Vector2(a.x + side * a.Width * .32f, 226 - a.Height * .54f);
-            if (magic || boss) BattleEffects().Gather(style, focus, wind / speed);
-            if (boss && battleScenery) battleScenery.Strike(-side, .48f * ShakeScale);
-            yield return Tween(wind / speed, p =>
+            float side = beat.side;
+            float wind = boss ? .34f : magic ? .225f : heavy ? .235f : swift ? .091f : .126f;
+            float action = heavy ? .121f : swift ? .073f : .088f;
+            if (cue.frame.IsPlayer && !heavy) wind *= .82f;
+            wind *= beat.Pace / speed;
+            action *= Mathf.Lerp(.62f, 1, beat.Pace) / speed;
+            float reach = cue.frame.IsPlayer ? heavy ? 48 : 37 : a.x > 485 && enemyLine.Count > 1 ? 13 : boss ? 41 : swift ? 32 : 25;
+            float withdraw = heavy ? 15 : swift ? 10 : 7;
+            if (beat.area) stage.FrameBattle(-.053f);
+            else if (heavy) stage.FrameBattle(boss ? .051f : .038f);
+            if (beat.first && !guest)
             {
-                a.Body.Show(magic ? ActorState.Cast : ActorState.Prepare, magic ? p * .65f : p);
-                a.offsetX = -side * withdraw * EaseOut(p);
-                a.offsetY = magic ? -3 * p : 0;
-            });
-            if (!magic) Burst(a.x - side * 12, 222, Hex(0xffb360), heavy ? 10 : 4, true);
-            yield return Tween(action / speed, p =>
+                if (!cue.frame.IsPlayer || heavy) sound.Play("windup");
+                var focus = new Vector2(a.x + side * a.Width * .32f, 226 - a.Height * .54f);
+                if (magic || heavy) BattleEffects().Gather(beat.ink, focus, wind);
+                if (boss && battleScenery) battleScenery.Strike(-side, .48f * ShakeScale);
+                yield return Tween(wind, p =>
+                {
+                    a.Body.Show(magic ? ActorState.Cast : ActorState.Prepare, magic ? p * .65f : p);
+                    a.offsetX = -side * withdraw * EaseOut(p);
+                    a.offsetY = magic ? -3 * p : 0;
+                });
+                if (!magic) Burst(a.x - side * 12, 222, Hex(0xffb360), heavy ? 10 : 4, true);
+                sound.StrikeSound(beat, true);
+                yield return Tween(action, p =>
+                {
+                    a.Body.Show(state, magic ? .65f + p * .35f : p);
+                    a.offsetX = side * Mathf.Lerp(-withdraw, magic ? 6 : reach, EaseOut(p));
+                    a.offsetY = magic ? -3 * (1-p) : -Mathf.Sin(p * Mathf.PI) * (heavy ? 9 : swift ? 6 : 3);
+                });
+                if (heavy && !magic) BattleEffects().Footfall(new Vector2(a.x + a.offsetX, 225), boss);
+            }
+            else if (guest)
             {
-                a.Body.Show(state, magic ? .65f + p * .35f : p);
-                a.offsetX = side * Mathf.Lerp(-withdraw, magic ? 6 : reach, EaseOut(p));
-                a.offsetY = magic ? -3 * (1-p) : -Mathf.Sin(p * Mathf.PI) * (heavy ? 10 : swift ? 6 : 3);
-            });
-            if (heavy) Land(a, boss, side);
-            FestivalFlight(style, cue.unit, cue.target);
-            yield return Wait(.12f);
-            if (magic) Burst(focus.x, focus.y, FestivalBattleEffects.Ink(style), boss ? 15 : 7, true);
+                var helper = (PixelActorImage)assistingGuest;
+                yield return Tween(.08f * beat.Pace / speed, p => helper.Show(ActorState.Prepare, p));
+                sound.StrikeSound(beat, true);
+                yield return Tween(.08f / speed, p =>
+                {
+                    helper.Show(heavy ? ActorState.HeavyAttack : ActorState.Attack, p);
+                    guestKick = 18 * EaseOut(p);
+                    helper.rectTransform.anchoredPosition = new Vector2(guestHomeX + guestKick, -226);
+                });
+            }
+
+            var to = EffectCenter(cue.target);
+            var from = guest ? new Vector2(guestHomeX + guestKick, 182) : EffectCenter(cue.unit);
+            from.x += side * (guest ? 15 : a.Width * .29f);
+            float travel = Mathf.Max(.045f, beat.Flight / speed);
+            if (beat.area && beat.ink == Fx.Blessing)
+            {
+                // Send a separate comet to each actual recipient, in event order.
+                if (!beat.first) travel = .072f / speed;
+                BattleEffects().Across(beat.ink, new Vector2(to.x - 66, 71), to, travel);
+            }
+            else if (beat.area)
+            {
+                // Extend the same moving edge through the row. Each section takes
+                // just long enough for the front to arrive at the next target.
+                if (!beat.first) { from = sweepEnd; travel = .057f / speed; }
+                from.y = 194; to.y = 194;
+                BattleEffects().Across(beat.ink, from, to, travel);
+                sweepEnd = to;
+            }
+            else BattleEffects().Trail(beat.ink, from, to, travel, beat.force);
+            float arrival = Time.unscaledTime + travel;
+            while (Time.unscaledTime < arrival) yield return null;
         }
+        Vector2 sweepEnd;
 
         void Land(ActorVisual a, bool boss, float direction)
         {
@@ -123,22 +163,55 @@ namespace Sleigh
 
         IEnumerator Fallen(ActorVisual a, float speed)
         {
+            ++a.reaction;
             bool boss = Boss(a.frame);
             if (a.hud) a.hud.gameObject.SetActive(false);
+            float side = a.frame.IsPlayer || a.frame.Charmed ? -1 : 1;
             if (!reduceMotion)
             {
-                Burst(a.x, 226 - a.Height / 2, White, 18);
-                FestivalEffect(Fx.Firecracker, a.unit, 1.32f);
-                stage.Impact(boss ? 6 : 3, .025f);
-                yield return Tween((boss ? .76f : Solid(a) ? .51f : .39f) / speed, p =>
+                var kind = a.Body.Style;
+                bool solid = Solid(a), wing = kind == ActorStyle.Wing;
+                bool floating = kind == ActorStyle.Caster || kind == ActorStyle.Scroll;
+                float x = a.offsetX, y = a.offsetY;
+                float eclipse = battleScenery ? battleScenery.Eclipse : 0;
+                if (boss)
                 {
-                    a.Body.Show(ActorState.Death, p);
-                    a.flash = Mathf.Max(0, 1 - 3 * p);
-                    a.alpha = 1 - Mathf.SmoothStep(0,1,Mathf.Clamp01((p-.5f)*2));
-                    a.offsetY = -Mathf.Sin(p * Mathf.PI) * 4;
+                    stage.FrameBattle(.055f);
+                    sound.Duck(.23f); sound.Play("windup");
+                    BattleEffects().Gather(Fx.Gong, EffectCenter(a.unit), .54f);
+                }
+                yield return Wait((boss ? .12f : .054f) / speed);
+                float duration = boss ? .49f : solid ? .27f : .17f;
+                yield return Tween(duration / speed, p =>
+                {
+                    a.Body.Show(ActorState.Death, p * .65f);
+                    a.offsetX = Mathf.Lerp(x, side * (solid ? 6 : 15), EaseOut(p));
+                    a.offsetY = Mathf.Lerp(y, floating ? -12 : 0, p) - Mathf.Sin(p * Mathf.PI) * (wing ? 13 : solid ? 2 : 6);
+                    a.flash = (boss ? p * p * .81f : .36f * (1 - p)) * FlashScale;
                 });
-                BattleEffects().Footfall(new Vector2(a.x,225), boss);
-                Burst(a.x, 220, Gold, boss ? 38 : 20, true);
+                var center = EffectCenter(a.unit);
+                if (boss)
+                {
+                    sound.Play("bell", 79); sound.Play("firecracker");
+                    stage.FrameBattle(-.04f); stage.Flash(Gold, .23f, .23f);
+                    sound.Duck(.6f);
+                    if (battleScenery) battleScenery.Strike(side, ShakeScale);
+                }
+                if (solid) BattleEffects().Footfall(new Vector2(center.x, 224), boss);
+                stage.Impact(boss ? 8 : solid ? 3 : 1, 0, side);
+                BattleEffects().Remains(center, kind, boss, side);
+                Burst(center.x, center.y, floating ? Ice : boss ? Gold : Hex(0xffb774), boss ? 40 : 12, true);
+                float fallenY = a.offsetY;
+                yield return Tween((boss ? .71f : solid ? .38f : .32f) / speed, p =>
+                {
+                    a.Body.Show(ActorState.Death, .65f + p * .35f);
+                    a.offsetY = fallenY + (floating ? -13 * p : 4 * p);
+                    a.flash = boss ? (1 - EaseOut(p)) * .78f * FlashScale : 0;
+                    a.fray = Mathf.SmoothStep(0, 1, p);
+                    a.alpha = 1 - p * p * p;
+                    if (boss && battleScenery) battleScenery.SetEclipse(eclipse * (1 - p));
+                });
+                if (boss) { sound.Duck(1); stage.FrameBattle(0); yield return Wait(.13f); }
             }
             a.hidden = true;
             Release(a.shadow); Release(a.root); actors.Remove(a.unit);

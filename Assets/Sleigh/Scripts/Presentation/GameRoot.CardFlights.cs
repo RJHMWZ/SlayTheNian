@@ -87,7 +87,7 @@ namespace Sleigh
             {
                 if (caster) caster.Recover(p);
                 float t = p * p;
-                PoseCard(card, Vector2.Lerp(focus, new Vector2(258, 199), t), 1.02f - .53f * t,
+                PoseCard(card, Vector2.Lerp(focus, new Vector2(272, 126), t), 1.02f - .56f * t,
                     attack ? -6 * (1 - t) : 0);
             });
             if (caster) caster.Relax();

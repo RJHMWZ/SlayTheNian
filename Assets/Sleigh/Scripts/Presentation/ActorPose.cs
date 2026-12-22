@@ -131,6 +131,23 @@ namespace Sleigh
                     k.chest = -3 * pulse + 5 * fall; k.bow = fall * 28;
                     k.raise = -5 * fall; k.wrist = 46 * fall; k.guard = -25 * fall;
                     k.wing = -41 * fall; k.flick = 23 * fall; k.jaw = 3 * fall;
+                    if (s == ActorStyle.Wing)
+                    {
+                        k.wing = -82 * fall + 23 * pulse;
+                        k.nod += 19 * fall; k.bow = 12 * fall;
+                    }
+                    else if (s == ActorStyle.Caster || s == ActorStyle.Scroll)
+                    {
+                        k.wrist = -28 * pulse + 63 * fall;
+                        k.guard = 30 * pulse; k.flick = -38 * pulse;
+                        k.bow = 8 * fall;
+                    }
+                    else if (heavy)
+                    {
+                        k.lift -= 5 * fall; k.jaw += 6 * pulse;
+                        k.foot = -5 * fall; k.chest = -6 * pulse;
+                    }
+                    else if (blade) { k.wrist = -70 * fall; k.reach = 9 * fall; }
                     k.blink = p > .32f;
                     break;
                 case ActorState.Victory:
