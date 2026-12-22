@@ -16,7 +16,8 @@ namespace Sleigh
         public int FarShift { get; private set; }
         public float Eclipse { get; private set; }
         int ripple;
-        float gaze, focus, kick;
+        float gaze, focus, kick, lensBias;
+        public void CameraPan(float pan) => lensBias = pan * .38f;
         BattleWeather weather;
 
         public static Location Select(int night, bool boss)
@@ -39,7 +40,7 @@ namespace Sleigh
             image.color = Color.white;
             var stage = Ensure<BattleScenery>(image);
             stage.Place = place;
-            stage.focus = stage.gaze = stage.kick = 0;
+            stage.focus = stage.gaze = stage.kick = stage.lensBias = 0;
             stage.Eclipse = 0;
             stage.Pose(0, true);
             image.SetVerticesDirty();
@@ -75,7 +76,7 @@ namespace Sleigh
         {
             if (still) kick = focus = 0;
             float sway = still ? 0 : .46f * Mathf.Sin(time * .57f) + .19f * Mathf.Sin(time * .91f);
-            float travel = Mathf.Clamp(sway + focus + kick, -1.5f, 1.5f);
+            float travel = Mathf.Clamp(sway + focus + kick + (still ? 0 : lensBias), -1.5f, 1.5f);
             NearShift = Mathf.RoundToInt(travel * 5);
             int mid = Mathf.RoundToInt(travel * 2.25f), far = Mathf.RoundToInt(travel * .8f);
             int water = Place == Location.SnowQuay && !still ? Mathf.FloorToInt(time * 6) : 0;

@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using static Sleigh.PixelUI;
+using Shot = Sleigh.CameraFeedbackSystem.Shot;
 using Fx = Sleigh.FestivalBattleEffects.Style;
 
 namespace Sleigh
@@ -10,25 +11,10 @@ namespace Sleigh
         static bool Boss(Unit u) => u != null && !u.IsPlayer && u.Def != null && u.Def.tier == "boss";
         static bool Solid(ActorVisual a) => Boss(a.frame) || a.Body.Style == ActorStyle.Heavy
             || a.Body.Style == ActorStyle.Beast && a.frame.Id != "viper";
-        static Fx AttackInk(BattleCue cue, Gift gift, bool guest)
-        {
-            if (guest) return Fx.Summon;
-            if (cue.frame.IsPlayer)
-                return gift == null ? Fx.Slash : FestivalBattleEffects.ForGift(gift.Id, gift.Def.type);
-            switch (cue.frame.Id)
-            {
-                case "jackfrost": case "snowman": case "ornament": case "angel": return Fx.Frost;
-                case "lights": case "witch": case "naughtylist": case "slime": return Fx.Seal;
-                case "coalgolem": case "jack": case "yeti": case "santa": return Fx.Gong;
-                case "viper": case "nutgrunt": case "alpha": case "toysoldier": return Fx.Pierce;
-                case "general": case "krampus": case "bat": return Fx.Sweep;
-                default: return Fx.Slash;
-            }
-        }
         static ActorState StrikeType(ActorVisual a, Fx fx, int damage)
         {
             var u = a.frame;
-            bool spell = fx == Fx.Frost || fx == Fx.Seal || a.Body.Style == ActorStyle.Caster;
+            bool spell = fx == Fx.Lightning || fx == Fx.Frost || fx == Fx.Seal || a.Body.Style == ActorStyle.Caster;
             if (u.Move == "cut" && u.Id == "naughtylist") spell = false;
             if (spell) return ActorState.Cast;
             return Solid(a) || damage >= 14 || fx == Fx.Gong ? ActorState.HeavyAttack : ActorState.Attack;
@@ -36,7 +22,7 @@ namespace Sleigh
 
         // All presentation is driven by the captured combat events. Never reroll damage
         // or select a new target while the simulation is ahead of the visible action.
-        IEnumerator PerformStrike(ActorVisual a, BattleCue cue, ActorState state, ImpactBeat beat, float speed, bool guest)
+        IEnumerator PerformStrike(ActorVisual a, BattleCue cue, ActorState state, ImpactBeat beat, float speed, bool guest, bool lastBlow)
         {
             if (reduceMotion || a == null) yield break;
             bool boss = Boss(a.frame), heavy = beat.heavy || state == ActorState.HeavyAttack;
@@ -49,8 +35,9 @@ namespace Sleigh
             action *= Mathf.Lerp(.62f, 1, beat.Pace) / speed;
             float reach = cue.frame.IsPlayer ? heavy ? 48 : 37 : a.x > 485 && enemyLine.Count > 1 ? 13 : boss ? 41 : swift ? 32 : 25;
             float withdraw = heavy ? 15 : swift ? 10 : 7;
-            if (beat.area) stage.FrameBattle(-.053f);
-            else if (heavy) stage.FrameBattle(boss ? .051f : .038f);
+            var shot = beat.area ? Shot.Wide : lastBlow ? Shot.FinalBlow :
+                magic ? Shot.Skill : heavy ? Shot.Heavy : Shot.Light;
+            stage.CameraFeedback.Focus(shot, EffectCenter(magic && !lastBlow ? cue.unit : cue.target));
             if (beat.first && !guest)
             {
                 if (!cue.frame.IsPlayer || heavy) sound.Play("windup");
@@ -128,12 +115,14 @@ namespace Sleigh
             if (state == ActorState.Cast)
             {
                 var centre = EffectCenter(a.unit);
+                stage.CameraFeedback.Focus(Shot.Skill, centre);
                 centre.x += (a.frame.IsPlayer || a.frame.Charmed ? 1 : -1) * a.Width * .25f;
                 BattleEffects().Gather(style, centre, seconds * .76f);
             }
             yield return Tween(seconds, p => body.Show(state,p));
             if (state == ActorState.Cast)
             {
+                stage.CameraFeedback.Focus(Shot.Home);
                 body.Recover(0);
                 yield return Tween(.085f, body.Recover);
             }
@@ -161,7 +150,38 @@ namespace Sleigh
             }
         }
 
-        IEnumerator Fallen(ActorVisual a, float speed)
+        IEnumerator BossEntrance(ActorVisual a)
+        {
+            // Let the scene iris reveal the stage before the first footfall.
+            a.sx = a.sy = 1;
+            a.alpha = 0;
+            if (a.hud) a.hud.gameObject.SetActive(false);
+            while (stage.IsTransitioning) yield return null;
+            var centre = EffectCenter(a.unit);
+            stage.CameraFeedback.Focus(Shot.Entrance, centre);
+            sound.Play("windup");
+            BattleEffects().Gather(Fx.Gong, centre, .42f);
+            yield return Tween(.48f, p =>
+            {
+                SlideFoes(p);
+                a.alpha = Mathf.Min(1, 2.8f * p);
+                a.offsetX = 56 * (1 - EaseOut(p));
+                a.offsetY = -22 * (1 - p * p);
+                a.Body.Show(ActorState.Prepare, p);
+            });
+            a.alpha = 1;
+            a.offsetX = a.offsetY = 0;
+            a.Body.Show(ActorState.HeavyAttack, 1);
+            Land(a, true, -1);
+            sound.Play("bell", 55);
+            yield return Wait(.09f);
+            stage.CameraFeedback.Focus(Shot.Home);
+            yield return Tween(.25f, a.Body.Recover);
+            a.Body.Relax();
+            if (a.hud) a.hud.gameObject.SetActive(true);
+        }
+
+        IEnumerator Fallen(ActorVisual a, float speed, bool finishingTarget = false)
         {
             ++a.reaction;
             bool boss = Boss(a.frame);
@@ -176,7 +196,7 @@ namespace Sleigh
                 float eclipse = battleScenery ? battleScenery.Eclipse : 0;
                 if (boss)
                 {
-                    stage.FrameBattle(.055f);
+                    stage.CameraFeedback.Focus(Shot.FinalBlow, EffectCenter(a.unit));
                     sound.Duck(.23f); sound.Play("windup");
                     BattleEffects().Gather(Fx.Gong, EffectCenter(a.unit), .54f);
                 }
@@ -187,16 +207,17 @@ namespace Sleigh
                     a.Body.Show(ActorState.Death, p * .65f);
                     a.offsetX = Mathf.Lerp(x, side * (solid ? 6 : 15), EaseOut(p));
                     a.offsetY = Mathf.Lerp(y, floating ? -12 : 0, p) - Mathf.Sin(p * Mathf.PI) * (wing ? 13 : solid ? 2 : 6);
-                    a.flash = (boss ? p * p * .81f : .36f * (1 - p)) * FlashScale;
+                    a.flash = (boss ? p * p * .68f : .36f * (1 - p)) * FlashScale;
                 });
                 var center = EffectCenter(a.unit);
                 if (boss)
                 {
                     sound.Play("bell", 79); sound.Play("firecracker");
-                    stage.FrameBattle(-.04f); stage.Flash(Gold, .23f, .23f);
+                    stage.CameraFeedback.Focus(Shot.Release); stage.Flash(Gold, .085f, .18f);
                     sound.Duck(.6f);
                     if (battleScenery) battleScenery.Strike(side, ShakeScale);
                 }
+                else if (finishingTarget && stage.CameraFeedback.Current == Shot.FinalBlow) stage.CameraFeedback.Focus(Shot.Home);
                 if (solid) BattleEffects().Footfall(new Vector2(center.x, 224), boss);
                 stage.Impact(boss ? 8 : solid ? 3 : 1, 0, side);
                 BattleEffects().Remains(center, kind, boss, side);
@@ -206,12 +227,12 @@ namespace Sleigh
                 {
                     a.Body.Show(ActorState.Death, .65f + p * .35f);
                     a.offsetY = fallenY + (floating ? -13 * p : 4 * p);
-                    a.flash = boss ? (1 - EaseOut(p)) * .78f * FlashScale : 0;
+                    a.flash = boss ? (1 - EaseOut(p)) * .68f * FlashScale : 0;
                     a.fray = Mathf.SmoothStep(0, 1, p);
                     a.alpha = 1 - p * p * p;
                     if (boss && battleScenery) battleScenery.SetEclipse(eclipse * (1 - p));
                 });
-                if (boss) { sound.Duck(1); stage.FrameBattle(0); yield return Wait(.13f); }
+                if (boss) { sound.Duck(1); stage.CameraFeedback.Focus(Shot.Home); yield return Wait(.13f); }
             }
             a.hidden = true;
             Release(a.shadow); Release(a.root); actors.Remove(a.unit);
@@ -220,8 +241,9 @@ namespace Sleigh
         IEnumerator Celebration(bool victory)
         {
             if (!victory && actors.TryGetValue(battle.Player, out var hero))
-                yield return Fallen(hero, 1);
+                yield return Fallen(hero, 1, true);
             if (reduceMotion) yield break;
+            if (victory) stage.CameraFeedback.Focus(Shot.Victory, EffectCenter(battle.Player));
             yield return Tween(.66f, p =>
             {
                 foreach (var a in actors.Values)
@@ -242,16 +264,18 @@ namespace Sleigh
                 if (!reduceMotion)
                 {
                     if (a.hud) a.hud.gameObject.SetActive(false);
+                    stage.CameraFeedback.Focus(Shot.Phase, EffectCenter(a.unit));
                     BattleEffects().Gather(Fx.Seal,EffectCenter(a.unit),.55f);
                     yield return Tween(.56f,p =>
                     {
                         a.Body.Show(ActorState.Transform,p*.55f);
                         if (battleScenery) battleScenery.SetEclipse(p);
-                        a.flash = .75f * p*p;
+                        a.flash = .68f * p*p * FlashScale;
                         a.offsetY = -13 * EaseOut(p);
                     });
                     Burst(a.x, 168, Red, 34, true);
-                    stage.Flash(Red,.23f,.28f);
+                    stage.CameraFeedback.Focus(Shot.Release);
+                    stage.Flash(Red,.085f,.21f);
                 }
                 UpdateActorArt(a);
                 if (battleScenery) battleScenery.SetEclipse(1);
@@ -261,9 +285,10 @@ namespace Sleigh
                     yield return Tween(.27f,p =>
                     {
                         a.Body.Show(ActorState.Transform,.55f+p*.45f);
-                        a.flash=.75f*(1-p); a.offsetY=-13*(1-p*p);
+                        a.flash=.68f*(1-p)*FlashScale; a.offsetY=-13*(1-p*p);
                     });
                     Land(a,true,-1);
+                    stage.CameraFeedback.Focus(Shot.Home);
                     a.Body.Show(ActorState.HeavyAttack,1);
                     a.Body.Recover(0);
                     yield return Tween(.24f,a.Body.Recover);

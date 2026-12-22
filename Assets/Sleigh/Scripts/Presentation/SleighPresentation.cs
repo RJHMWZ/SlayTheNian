@@ -49,6 +49,7 @@ namespace Sleigh
             }
             if (ScreenName != "Combat" || battle == null) return;
             TickDrag(dt); TickHand(dt); TickAim();
+            if (battleScenery) battleScenery.CameraPan(stage.CameraFeedback.Parallax);
             if (energyOrb)
             {
                 float remaining = Mathf.Max(0, energyUntil - Time.unscaledTime);

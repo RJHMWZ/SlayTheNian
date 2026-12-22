@@ -5,18 +5,16 @@ namespace Sleigh
 {
     public partial class GameRoot
     {
-        FestivalBattleEffects BattleEffects()
+        CombatEffectSystem BattleEffects()
         {
             if (!stage.battleEffects)
             {
                 // Supports an already-open scene authored before the effect field was added.
-                var root = Group(stage.effectLayer, "Pooled Festival Battle Effects (32)");
+                var root = Group(stage.worldLayer, "Pooled Festival Battle Effects (32)");
                 stage.battleEffects = Ensure<FestivalBattleEffects>(root);
                 stage.battleEffects.raycastTarget = false;
-                root.SetAsFirstSibling();
             }
-            stage.battleEffects.reduced = reduceMotion;
-            return stage.battleEffects;
+            return stage.CombatEffects.Bind(stage.battleEffects, reduceMotion);
         }
         Vector2 EffectCenter(Unit unit)
         {

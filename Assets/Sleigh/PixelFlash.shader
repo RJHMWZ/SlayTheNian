@@ -50,7 +50,9 @@ Shader "Sleigh/UI Pixel Flash"
                 #endif
                 c.rgb=max(c.rgb,ink);
                 c*=i.color;
-                c.rgb=lerp(c.rgb,_FlashColor.rgb,saturate(_Flash));
+                // Keep the plum contour readable at the peak of a heavy hit.
+                half isInk = 1 - step(.048, dot(abs(c.rgb - ink), half3(1,1,1)));
+                c.rgb=lerp(c.rgb,_FlashColor.rgb,saturate(_Flash) * (1 - isInk * .68));
                 if (_Fray > 0)
                 {
                     // Threshold in sprite texels. Clusters stay attached to the animated limbs.

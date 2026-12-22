@@ -7,7 +7,7 @@ namespace Sleigh
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed partial class FestivalBattleEffects : MaskableGraphic
     {
-        public enum Style { Firecracker, Slash, Pierce, Frost, Gong, Sweep, Guard, Heal, Blessing, Seal, Summon }
+        public enum Style { Firecracker, Slash, Pierce, Frost, Gong, Sweep, Guard, Heal, Blessing, Seal, Summon, Lightning, Venom, Flame }
         struct Effect
         {
             public bool active, travelling;
@@ -34,6 +34,7 @@ namespace Sleigh
                 case "chimney": case "midnight": case "nutchomp": return Style.Slash;
                 case "mitten": case "scarf": case "snowfort": case "bigbow": case "doublewrap": case "wrapspree": case "tinselarmor": case "globe": return Style.Guard;
                 case "fireplace": case "milkcookies": case "kiss": case "cocoasip": return Style.Heal;
+                case "candles": return Style.Flame;
                 case "checktwice": return Style.Seal;
                 case "starfall": return Style.Blessing;
                 default: return type == "friend" ? Style.Summon : type == "atk" ? Style.Firecracker : Style.Blessing;
@@ -43,6 +44,9 @@ namespace Sleigh
         {
             switch (style)
             {
+                case Style.Flame: return PixelUI.Hex(0xffb33f);
+                case Style.Lightning: return PixelUI.Hex(0x9ccfff);
+                case Style.Venom: return PixelUI.Hex(0xb5ef75);
                 case Style.Frost: return PixelUI.Hex(0x93e4e0);
                 case Style.Guard: return PixelUI.Hex(0xffd26a);
                 case Style.Heal: return PixelUI.Hex(0xa8e6a0);
@@ -57,7 +61,7 @@ namespace Sleigh
             if (reduced) return;
             if (!effects[cursor].active) ActiveCount++;
             effects[cursor] = new Effect { active = true, style = style, from = from, to = to, travelling = travelling,
-                life = travelling ? .12f : style == Style.Guard || style == Style.Heal || style == Style.Summon ? .52f : .32f,
+                life = travelling ? .12f : style == Style.Flame || style == Style.Venom || style == Style.Guard || style == Style.Heal || style == Style.Summon ? .52f : .32f,
                 strength = Mathf.Clamp(strength, .75f, 1.4f), variant = sequence++ };
             cursor = (cursor + 1) % effects.Length; SetVerticesDirty();
         }
@@ -170,6 +174,8 @@ namespace Sleigh
         }
         static void Flight(VertexHelper vh, Effect e, float t, Color ink)
         {
+            if (e.style == Style.Lightning) { Chain(vh, e, t, ink); return; }
+            if (e.style == Style.Venom) { Fangs(vh, e, t, ink); return; }
             for (int i = 5; i >= 0; i--)
             {
                 float q = Mathf.Max(0, t - i * .035f); var p = OnArc(e, q); var tail = ink; tail.a *= 1 - i / 7f;
@@ -205,12 +211,28 @@ namespace Sleigh
                 Box(vh, head.x - 4, head.y - 5, 8, 2, PixelUI.Gold);
                 Star(vh, head + new Vector2(1, -9), 3, ink);
             }
-            else if (e.style == Style.Frost) Star(vh, head, 6, ink);
+            else if (e.style == Style.Frost) Crystal(vh, head, 7, ink);
+            else if (e.style == Style.Seal || e.style == Style.Blessing || e.style == Style.Flame)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    float angle = t * 8 + i * 2.0944f;
+                    Box(vh, head.x + 9 * Mathf.Cos(angle), head.y + 9 * Mathf.Sin(angle), 3, 3, ink);
+                }
+                Star(vh, head, 6, ink);
+            }
             else Stroke(vh, head - (e.to - e.from).normalized * 14, head + (e.to - e.from).normalized * 6, 3, ink);
         }
         static void Impact(VertexHelper vh, Effect e, float t, Color ink)
         {
             var p = e.to; float size = e.strength; float open = 1 - Mathf.Pow(1 - t, 3);
+            switch (e.style)
+            {
+                case Style.Venom: Miasma(vh, e, t, ink); return;
+                case Style.Flame: Flames(vh, e, t, ink); return;
+                case Style.Frost: Shatter(vh, e, t, ink); return;
+                case Style.Lightning: Discharge(vh, e, t, ink); return;
+            }
             if (e.style == Style.Guard)
             {
                 float r = (24 + open * 8) * size; var glow = ink; glow.a *= .45f;
@@ -228,7 +250,14 @@ namespace Sleigh
                 {
                     float phase = Mathf.Repeat(t + i * .17f, 1); float x = p.x + Mathf.Sin(i * 2.4f) * 23;
                     var c = ink; c.a *= Mathf.Sin(phase * Mathf.PI);
-                    Star(vh, new Vector2(x, 220 - phase * 62), i % 2 == 0 ? 4 : 2, c);
+                    float y = 220 - phase * 62;
+                    if (e.style == Style.Heal)
+                    {
+                        Box(vh, x - 5, y - 1, 11, 3, c);
+                        Box(vh, x - 1, y - 5, 3, 11, c);
+                        Box(vh, x - 1, y - 1, 3, 3, PixelUI.Hex(0xfffee2, c.a));
+                    }
+                    else Star(vh, new Vector2(x, y), i % 2 == 0 ? 4 : 2, c);
                 }
                 if (e.style == Style.Summon) Ring(vh, p, 16 + open * 28, ink);
                 return;
@@ -263,24 +292,21 @@ namespace Sleigh
                 if (t < .55f) Star(vh, p, (14 - t * 20) * size, ink);
                 return;
             }
-            if (e.style == Style.Slash || e.style == Style.Pierce || e.style == Style.Sweep)
+            if (e.style == Style.Pierce)
             {
-                float sign = e.variant % 2 == 0 ? 1 : -1;
-                Vector2 a = e.style == Style.Pierce ? new Vector2(-28, 4) : new Vector2(-24, 22 * sign);
-                Vector2 b = e.style == Style.Pierce ? new Vector2(28, -4) : new Vector2(24, -22 * sign);
-                if (e.style == Style.Sweep) { a = new Vector2(-43, 10); b = new Vector2(43, -10); }
-                var end = Vector2.Lerp(a, b, Mathf.Min(1, open * 1.6f));
-                Stroke(vh, p + a * size, p + end * size, 6 * (1 - t) + 1, ink);
-                Stroke(vh, p + a * size, p + end * size, 2, new Color(1, .98f, .86f, ink.a));
+                var a = p + new Vector2(-28, 4) * size;
+                var b = Vector2.Lerp(a, p + new Vector2(28, -4) * size, Mathf.Min(1, open * 1.6f));
+                Stroke(vh, a, b, 6 * (1 - t) + 1, ink);
+                Stroke(vh, a, b, 2, new Color(1, .98f, .86f, ink.a));
             }
+            else if (e.style == Style.Slash || e.style == Style.Sweep) Blade(vh, e, t, ink);
             else Ring(vh, p, (7 + open * 25) * size, ink);
             for (int i = 0; i < 8; i++)
             {
                 float angle = i * Mathf.PI / 4 + e.variant * .7f;
                 var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
                 float distance = (8 + open * 25) * size;
-                if (e.style == Style.Frost) Stroke(vh, p + dir * 5, p + dir * distance, 2, ink);
-                else Box(vh, p.x + dir.x * distance, p.y + dir.y * distance, 3, i % 2 == 0 ? 5 : 3, i % 2 == 0 ? ink : new Color(1, .9f, .6f, ink.a));
+                Box(vh, p.x + dir.x * distance, p.y + dir.y * distance, 3, i % 2 == 0 ? 5 : 3, i % 2 == 0 ? ink : new Color(1, .9f, .6f, ink.a));
             }
             if (t < .24f) Star(vh, p, (10 - t * 22) * size, ink);
         }

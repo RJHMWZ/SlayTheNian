@@ -130,6 +130,9 @@ namespace Sleigh
             {
                 case FestivalBattleEffects.Style.Firecracker: PlayEffect("firecracker", 0, pitch, gain * .64f); break;
                 case FestivalBattleEffects.Style.Gong: PlayEffect("bell", 79, pitch, .76f); break;
+                case FestivalBattleEffects.Style.Lightning: PlayEffect("firecracker", 0, pitch * 1.52f, gain * .53f); break;
+                case FestivalBattleEffects.Style.Venom: PlayEffect("pop", 0, pitch * .76f, gain * .73f); break;
+                case FestivalBattleEffects.Style.Flame: PlayEffect("fire", 0, pitch * 1.13f, gain * .62f); break;
                 case FestivalBattleEffects.Style.Frost: PlayEffect("clink", 0, pitch * 1.15f, .68f); break;
                 case FestivalBattleEffects.Style.Sweep: if (beat.last) PlayEffect("thud", 0, pitch * .89f, .62f); break;
             }

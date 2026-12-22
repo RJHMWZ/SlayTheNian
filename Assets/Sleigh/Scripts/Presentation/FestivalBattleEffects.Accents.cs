@@ -6,7 +6,7 @@ namespace Sleigh
 {
     public sealed partial class FestivalBattleEffects
     {
-        enum Accent { None, Form, Deflect, Split, Wave, Comet, Ash, Chips, Petals, Finale }
+        enum Accent { None, Form, Deflect, Split, Wave, Comet, Ash, Chips, Petals, Finale, Crack, Charm }
 
         void AddAccent(Accent accent, Style ink, Vector2 from, Vector2 to, float duration, float side, float size)
         {
@@ -37,6 +37,8 @@ namespace Sleigh
 
         static void DrawAccent(VertexHelper vh, Effect e, float t, Color ink)
         {
+            if (e.accent == Accent.Crack) { Fracture(vh, e, t); return; }
+            if (e.accent == Accent.Charm) { Paper(vh, e, t, ink); return; }
             float ease = 1 - (1 - t) * (1 - t);
             Color core = White; core.a = ink.a;
             if (e.accent == Accent.Wave)

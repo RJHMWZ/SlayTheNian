@@ -18,7 +18,7 @@ namespace Sleigh
         public float Pitch => final ? .87f : Mathf.Min(1.22f, (heavy ? .91f : 1) + order * .072f);
         public float Hold => (blocked ? .022f : lethal ? .091f : heavy ? .069f : .033f)
             * (ContinueWave ? .44f : Middle ? .72f : 1);
-        public float Flight => (area ? .12f : ink == Fx.Pierce ? .069f : ink == Fx.Frost || ink == Fx.Seal ? .154f : .104f)
+        public float Flight => (area ? .12f : ink == Fx.Lightning ? .205f : ink == Fx.Venom ? .165f : ink == Fx.Pierce ? .069f : ink == Fx.Frost || ink == Fx.Seal ? .154f : .104f)
             * (Follow && !final ? .78f : 1);
         public float Pace => area ? Follow ? .60f : 1 : !Follow ? 1 : final ? .87f : Mathf.Max(.45f, .74f - .1f * order);
 

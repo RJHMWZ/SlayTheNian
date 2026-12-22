@@ -12,6 +12,82 @@ namespace Sleigh.Editor
     {
         static void Require(bool condition, string message)
         { if (!condition) throw new InvalidOperationException("Battle effects: " + message); }
+        static void VerifyCamera()
+        {
+            var lens = new CameraFeedbackSystem();
+            var subject = new Vector2(510, 145);
+            var pivot = new Vector2(320, -180);
+            foreach (float scale in new[] { 1, 2, 2.5f, 3, 4 })
+            foreach (CameraFeedbackSystem.Shot shot in Enum.GetValues(typeof(CameraFeedbackSystem.Shot)))
+            {
+                lens.Focus(shot, subject);
+                for (int i = 0; i < 20; i++)
+                {
+                    lens.Step(1f / 60, scale, 1, 1, false);
+                    Vector2 topLeft = (lens.Offset - pivot * lens.Zoom) * scale;
+                    Require((topLeft - (Vector2)Vector2Int.RoundToInt(topLeft)).sqrMagnitude < .00001f,
+                        "world origin is display-pixel aligned during " + shot);
+                }
+                if (shot != CameraFeedbackSystem.Shot.Home)
+                {
+                    bool wide = shot == CameraFeedbackSystem.Shot.Wide || shot == CameraFeedbackSystem.Shot.Release;
+                    Require(wide ? lens.Zoom < 0 && Mathf.Abs(lens.Offset.x) < .01f : lens.Zoom > 0 && lens.Offset.x < 0,
+                        "shot direction " + shot);
+                }
+                lens.Focus(CameraFeedbackSystem.Shot.Home);
+                for (int i = 0; i < 60; i++) lens.Step(1f / 60, scale, 1, 1, false);
+                Require(lens.Zoom == 0 && lens.Offset == Vector2.zero, "no accumulated camera drift");
+            }
+            foreach (float direction in new[] { -1f, 1f })
+            {
+                lens.Impact(8, .025f, direction);
+                lens.Step(.016f, 2, 1, 1, false);
+                Require(lens.Offset.x * direction >= 7, "directional impulse");
+                lens.Step(.016f, 2, 1, 1, true);
+                Require(lens.Zoom == 0 && lens.Offset == Vector2.zero, "reduced motion clears an active impulse");
+            }
+            var hit = new BattleCue("hit", new Unit(), 20) { frame = new Unit { Hp = 0 } };
+            Require(CameraFeedbackSystem.LastBlow(new[] { hit, new BattleCue("death"), new BattleCue("victory") }) == 0 &&
+                CameraFeedbackSystem.LastBlow(new[] { hit, new BattleCue("transform") }) == -1 &&
+                CameraFeedbackSystem.LastBlow(new[] { hit, new BattleCue("charm"), new BattleCue("victory") }) == -1,
+                "finishers require an actual lethal contact ending the battle");
+            Debug.Log("CAMERA_FEEDBACK_PASS: shot direction, five display scales, return, finishing blow and reduced motion.");
+        }
+
+        static void VerifyElements(FestivalBattleEffects field, MethodInfo populate)
+        {
+            var fx = new CombatEffectSystem().Bind(field, false);
+            var centre = new Vector2(430, 166);
+            var lamp = new BattleCue("attack") { frame = new Unit { Id = "lights", Move = "zap" } };
+            var snake = new BattleCue("attack") { frame = new Unit { Id = "viper", Move = "fangs" } };
+            Require(CombatEffectSystem.AttackInk(lamp, null, null) == FestivalBattleEffects.Style.Lightning &&
+                CombatEffectSystem.AttackInk(snake, null, null) == FestivalBattleEffects.Style.Venom &&
+                CombatEffectSystem.DamageInk("candles") == FestivalBattleEffects.Style.Flame &&
+                CombatEffectSystem.DamageInk("frostbite") == FestivalBattleEffects.Style.Frost,
+                "element cues resolved independently of current status");
+            fx.Footfall(new Vector2(430, 224), true);
+            fx.Status(new BattleCue("debuff") { effectKey = "soggy" }, centre);
+            fx.Status(new BattleCue("buff") { effectKey = "might" }, centre);
+            Require(field.ActiveCount == 4, "impact, fissure and status accents can coexist");
+            foreach (FestivalBattleEffects.Style style in Enum.GetValues(typeof(FestivalBattleEffects.Style)))
+            foreach (bool travel in new[] { false, true })
+            {
+                fx.Clear();
+                for (int i = 0; i < 32; i++)
+                    fx.Play(style, new Vector2(55, 212), new Vector2(596, 99), travel);
+                using (var mesh = new VertexHelper())
+                {
+                    for (int i = 0; i < 6; i++)
+                    {
+                        field.Advance(travel ? .019f : .045f);
+                        populate.Invoke(field, new object[] { mesh });
+                        Require(mesh.currentVertCount > 0 && mesh.currentVertCount < 65000, style + " full pool mesh budget");
+                    }
+                }
+            }
+            fx.Clear();
+        }
+
         static void VerifyImpacts()
         {
             var hero = new Unit { IsPlayer = true };
@@ -86,6 +162,8 @@ namespace Sleigh.Editor
                 Require(field.ActiveCount == 4, "sweeps, stars, shield formation and break can overlap");
                 field.Advance(1); Require(field.ActiveCount == 0, "all accents release their slots");
                 VerifyImpacts();
+                VerifyCamera();
+                VerifyElements(field, populate);
                 Require(random.Equals(UnityEngine.Random.state), "effects cannot advance the random generator");
                 for (int i = 0; i < 120; i++) field.Play(FestivalBattleEffects.Style.Slash, Vector2.zero, new Vector2(450, 180));
                 Require(field.ActiveCount == 32, "rapid multi-hit effects stay in the fixed pool");

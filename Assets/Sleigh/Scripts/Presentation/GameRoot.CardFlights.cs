@@ -54,7 +54,12 @@ namespace Sleigh
             bool attack = gift.Def.type == "atk", power = gift.Def.type == "pow", guest = gift.Def.type == "friend";
             bool spell = !reduceMotion && !attack && style != FestivalBattleEffects.Style.Guard;
             PixelActorImage caster = spell && actors.TryGetValue(battle.Player, out var hero) ? hero.Body : null;
-            if (caster) BattleEffects().Gather(style, EffectCenter(battle.Player) + Vector2.right * 22, .13f);
+            if (caster)
+            {
+                var centre = EffectCenter(battle.Player);
+                stage.CameraFeedback.Focus(CameraFeedbackSystem.Shot.Skill, centre);
+                BattleEffects().Gather(style, centre + Vector2.right * 22, .13f);
+            }
             var focus = new Vector2(attack ? 282 : 260, power ? 142 : 166);
             var art = (RectTransform)card.Find("Festival card illustration");
             if (reduceMotion) PoseCard(card, focus, .89f, 0);
@@ -90,7 +95,11 @@ namespace Sleigh
                 PoseCard(card, Vector2.Lerp(focus, new Vector2(272, 126), t), 1.02f - .56f * t,
                     attack ? -6 * (1 - t) : 0);
             });
-            if (caster) caster.Relax();
+            if (caster)
+            {
+                caster.Relax();
+                stage.CameraFeedback.Focus(CameraFeedbackSystem.Shot.Home);
+            }
             var light = card.GetComponentInChildren<FestivalInlay>();
             if (light && light.style == FestivalInlay.Style.CardLight) light.gameObject.SetActive(false);
         }

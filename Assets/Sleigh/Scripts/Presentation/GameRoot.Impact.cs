@@ -33,8 +33,7 @@ namespace Sleigh
                     float strength = beat.blocked ? 1.8f : (beat.heavy ? 5.2f : 3.1f) * force;
                     stage.Impact(strength * (beat.ContinueWave ? .45f : 1), beat.area ? 0 : beat.heavy ? .023f : .009f, beat.side);
                     if (battleScenery) battleScenery.Strike(beat.side, ShakeScale * Mathf.Clamp01(force * .71f));
-                    if (beat.heavy && !beat.blocked && beat.last) stage.Flash(Gold, .108f, .145f);
-                    if (cue.frame.IsPlayer && beat.loss > 0) stage.Flash(Hex(0xff3531), beat.heavy ? .19f : .095f, .19f);
+                    if (cue.frame.IsPlayer && beat.loss > 0) stage.Flash(Hex(0xff3531), beat.heavy ? .076f : .038f, .135f);
                 }
             }
             if (beat.absorbed > 0)
@@ -59,7 +58,7 @@ namespace Sleigh
             if (beat.blocked) weight *= .29f;
             float push = beat.side * weight * Mathf.Min(22, (beat.heavy ? 12 : 9) * beat.force);
             if (beat.loss == 0 && !beat.blocked) push = 0;
-            float flash = (beat.blocked ? .14f : beat.loss == 0 ? 0 : beat.heavy ? .94f : .74f) * FlashScale;
+            float flash = (beat.blocked ? .14f : beat.loss == 0 ? 0 : beat.heavy ? .78f : .59f) * FlashScale;
             bool recover = source != null && source != target && !beat.ContinueWave;
             var guest = recover ? assistingGuest as PixelActorImage : null;
             float start = recover ? source.offsetX : 0;
@@ -74,7 +73,8 @@ namespace Sleigh
             if (token != target.reaction) yield break;
             if (recover) source.Body.Recover(0);
             if (guest) guest.Recover(0);
-            if (beat.last) stage.FrameBattle(0);
+            if (beat.last && stage.CameraFeedback.Current != CameraFeedbackSystem.Shot.FinalBlow)
+                stage.CameraFeedback.Focus(CameraFeedbackSystem.Shot.Home);
             float duration = beat.heavy ? .205f : .149f;
             if (beat.Middle) duration *= .63f;
             if (beat.ContinueWave) duration = .164f;

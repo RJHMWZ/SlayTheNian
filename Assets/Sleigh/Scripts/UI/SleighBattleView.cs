@@ -579,6 +579,8 @@ namespace Sleigh
         {
             dealSlots = 0; busy = true; HideTip(); stage.arrowRoot.gameObject.SetActive(false); stage.reactionIcon.gameObject.SetActive(false);
             var cues = battle.Cues.ToArray(); battle.Cues.Clear(); ActorVisual lunging = null; bool enemySequence = false;
+            int lastBlow = CameraFeedbackSystem.LastBlow(cues);
+            string guestId = null;
             acceptingNext = battle.PlayerPhase && !battle.Ended && Array.Exists(cues, c => c.kind == "gift");
             var barrier = Acquire(pop, "BattleBarrier", "Resolving actions");
             var mask = Ensure<Image>(barrier); mask.color = Color.clear; mask.raycastTarget = true;
@@ -673,6 +675,11 @@ namespace Sleigh
                     AlignFoes();
                     if (a != null && !reduceMotion)
                     {
+                        if (Boss(a.frame) && !a.frame.JustSpawned)
+                        {
+                            yield return BossEntrance(a);
+                            continue;
+                        }
                         a.slide = 0;
                         yield return Tween(.32f / speed, p =>
                         {
@@ -686,21 +693,23 @@ namespace Sleigh
                 if (cue.kind == "attack")
                 {
                     bool guest = assistingGuest && cue.frame.IsPlayer;
-                    var ink = AttackInk(cue, effectGift, guest);
+                    var ink = CombatEffectSystem.AttackInk(cue, effectGift, guest ? guestId : null);
                     beat = ImpactBeat.Read(cues, index, beat, ink, !guest && a != null && Solid(a));
                     if (a != null && beat.contactIndex >= 0)
                     {
                         var state = StrikeType(a, ink, beat.heavy ? 14 : beat.loss);
-                        yield return PerformStrike(a, cue, state, beat, speed, guest);
+                        yield return PerformStrike(a, cue, state, beat, speed, guest, beat.contactIndex == lastBlow);
                         lunging = a;
                     }
                     continue;
                 }
                 if (cue.kind == "hit" || cue.kind == "blocked")
                 {
+                    if (index == lastBlow && !reduceMotion)
+                        stage.CameraFeedback.Focus(CameraFeedbackSystem.Shot.FinalBlow, EffectCenter(cue.unit));
                     bool strike = beat.contactIndex == index;
                     var contact = strike ? beat : ImpactBeat.Contact(cue,
-                        cue.frame.S("frostbite") > 0 ? FestivalBattleEffects.Style.Frost : FestivalBattleEffects.Style.Firecracker,
+                        CombatEffectSystem.DamageInk(cue.effectKey),
                         cue.frame.IsPlayer || cue.frame.Charmed ? -1 : 1);
                     ContactFeedback(a, cue, contact);
                     if (!strike && beat.ContinueWave && lunging != null && a == lunging)
@@ -726,12 +735,12 @@ namespace Sleigh
                     if (a == null) continue;
                     if (!reduceMotion && beat.ContinueWave && !Boss(a.frame))
                         StartCoroutine(FallDuringWave(a, speed));
-                    else yield return Fallen(a, speed);
+                    else yield return Fallen(a, speed, lastBlow >= 0 && cues[lastBlow].unit == a.unit);
                     continue;
                 }
                 if (cue.kind == "charm")
                 {
-                    sound.Play("charm"); stage.Flash(Pink, .25f, .4f); Floating(cue.unit, "WON OVER!", Pink, 1.1f);
+                    sound.Play("charm"); stage.Flash(Pink, .08f, .23f); Floating(cue.unit, "WON OVER!", Pink, 1.1f);
                     if (a != null) { Burst(a.x, 226 - a.Height * .6f, Pink, 40, true); if (a.hud) a.hud.gameObject.SetActive(false); float x0 = a.x;
                         AlignAllies();
                         float home = a.x;
@@ -749,7 +758,7 @@ namespace Sleigh
                 {
                     yield return ChangePhase(a,cue); continue;
                 }
-                if (cue.kind == "friend" || cue.kind == "zodiac") { if (cue.kind == "zodiac") sound.Play("zodiac"); yield return Guest(cue.text, DB.Enemies[cue.text].name + (cue.kind == "zodiac" ? "·拜年助阵" : "")); continue; }
+                if (cue.kind == "friend" || cue.kind == "zodiac") { guestId = cue.text; if (cue.kind == "zodiac") sound.Play("zodiac"); yield return Guest(cue.text, DB.Enemies[cue.text].name + (cue.kind == "zodiac" ? "·拜年助阵" : "")); continue; }
                 if (cue.kind == "guestExit") { yield return GuestExit(); continue; }
                 if (cue.kind == "flee")
                 { sound.Play("whoosh"); Floating(cue.unit, cue.text, Muted); if (a != null) { float x = a.x; yield return Tween(.5f / speed, p => a.x = Mathf.Lerp(x, cue.frame.IsPlayer ? -80 : 720, p * p)); Release(a.shadow); Release(a.root); actors.Remove(cue.unit); } continue; }
@@ -789,10 +798,8 @@ namespace Sleigh
                     if (a != null) yield return Restore(a, cue, speed);
                     continue;
                 }
-                if (cue.kind == "debuff") FestivalEffect(effectGift != null && FestivalBattleEffects.ForGift(effectGift.Id, effectGift.Def.type) == FestivalBattleEffects.Style.Frost
-                    ? FestivalBattleEffects.Style.Frost : FestivalBattleEffects.Style.Seal, cue.unit);
-                else if (cue.kind == "buff" || cue.kind == "energy" || cue.kind == "love" || cue.kind == "soft")
-                    FestivalEffect(FestivalBattleEffects.Style.Blessing, cue.unit ?? battle.Player);
+                if (cue.kind == "debuff" || cue.kind == "buff" || cue.kind == "energy" || cue.kind == "love" || cue.kind == "soft")
+                    BattleEffects().Status(cue, EffectCenter(cue.unit ?? battle.Player));
                 string text = cue.text ?? (cue.kind == "energy" ? "CHEER" : "");
                 if (cue.n != 0) text = (cue.n > 0 ? "+" : "") + cue.n + " " + text;
                 Color tint = cue.kind == "debuff" || cue.kind == "hate" || cue.kind == "soft" ? Pink : Gold;
@@ -809,7 +816,7 @@ namespace Sleigh
                 else yield return Wait(.06f / speed);
             }
             while (falling > 0) yield return null;
-            stage.FrameBattle(0);
+            stage.CameraFeedback.Focus(CameraFeedbackSystem.Shot.Home);
             // Recompose once after a chain resolves, never between two hits of one card.
             if (ScreenName == "Combat" && battle != null && !battle.Ended)
             {
@@ -856,7 +863,7 @@ namespace Sleigh
         IEnumerator Guest(string id, string text)
         {
             if (assistingGuest) Release(assistingGuest);
-            sound.Play("whoosh"); assistingGuest = Sprite(fx, "Enemy", id, -40, 226, DB.Enemies[id].scale); if (!assistingGuest) yield break;
+            sound.Play("whoosh"); assistingGuest = Sprite(world, "Enemy", id, -40, 226, DB.Enemies[id].scale); if (!assistingGuest) yield break;
             assistingGuest.rectTransform.localScale = new Vector3(-1, 1, 1); guestKick = 0;
             guestHomeX = HeroX + 51 + assistingGuest.rectTransform.sizeDelta.x / 2;
             FestivalEffect(FestivalBattleEffects.Style.Summon, battle.Player);

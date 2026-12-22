@@ -83,6 +83,18 @@ namespace Sleigh.Editor
             var ghost = (RectTransform)ghostField.GetValue(root);
             Require(ghost && !ghost.GetComponent<CanvasGroup>().blocksRaycasts, "drag preview never intercepts a drop target");
             Vector2 original = ghost.anchoredPosition;
+            var stage = root.Stage;
+            var camera = stage.CameraFeedback;
+            Vector3 ghostScreen = ghost.position;
+            camera.Focus(CameraFeedbackSystem.Shot.Heavy, new Vector2(460, 160));
+            camera.Impact(10, .037f, -1);
+            camera.Step(.045f, stage.viewport.localScale.x, 1, 1, false);
+            camera.Apply(stage.worldLayer);
+            Require(stage.worldLayer.localScale.x > 1 && stage.battleEffects.transform.parent == stage.worldLayer
+                && !stage.battleEffects.raycastTarget, "only actors and battlefield effects follow the combat lens");
+            Require(Vector3.Distance(ghost.position, ghostScreen) < .01f &&
+                Vector2.Distance(point, RectTransformUtility.WorldToScreenPoint(null, playable[0].transform.position)) < .01f,
+                "a maximum impact cannot displace a dragged card or its input slot");
             playable[1].beginDrag(second); playable[1].drag(second); playable[1].endDrag(second);
             Require((RectTransform)ghostField.GetValue(root) == ghost && ghost.anchoredPosition == original,
                 "another finger cannot move or discard an active drag");
@@ -127,6 +139,9 @@ namespace Sleigh.Editor
                     Require(targetAt(pointInGame) == expected, "optimized target selection preserves the original hit regions and priority");
                 }
             targetAt(new Vector2(450, 180));
+            camera.Reset();
+            camera.Apply(stage.worldLayer);
+            Debug.Log("CAMERA_INPUT_PASS: full impulse during drag, fixed hit slots and target regions, shared world and effect plane.");
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 1000; i++) targetAt(new Vector2(450, 180));
             Require(GC.GetAllocatedBytesForCurrentThread() == before, "target lookup allocates no managed memory");

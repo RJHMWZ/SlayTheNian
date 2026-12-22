@@ -27,6 +27,7 @@ namespace Sleigh
         public Gift gift;
         // Playback metadata only. Preserve the actual amount absorbed even when
         // power-ready or dialogue cues intervene before the contact frame.
+        public string effectKey;
         public int absorbed, wave = -1;
         public int playerHp, playerMaxHp, energy, power, cookies, spirit, drawCount, discardCount, consumedCount;
         public BattleCue(string kind, Unit unit = null, int n = 0, string text = null, Unit target = null)
@@ -97,6 +98,7 @@ namespace Sleigh
             if (u == null || u.Dead || n == 0 || !DB.StatusIds.Contains(key)) return;
             if (DB.Debuff(key) && n > 0 && u.S("ribbon") > 0) { u.Set("ribbon", u.S("ribbon") - 1); Cue("buff", u, 0, "RIBBON!"); return; }
             u.Set(key, u.S(key) + n); Cue(DB.Debuff(key) ? "debuff" : "buff", u, n, DB.StatusNames[Array.IndexOf(DB.StatusIds, key)]);
+            Cues[Cues.Count - 1].effectKey = key;
         }
         public void ApplyAll(string key, int n) { foreach (var f in Foes()) Apply(f, key, n); }
         public void Heal(Unit u, int n)
@@ -113,7 +115,8 @@ namespace Sleigh
             if (was < 100 && Power >= 100) Cue("ready", Player, 0, "POWER READY!");
         }
         void SoftHurt(Unit u) { if (u.Soft && !u.SoftHit && PlayerPhase) { u.SoftHit = true; Cue("say", u, 0, "IT WON'T JOIN NOW"); } }
-        public void Damage(Unit u, int n, bool direct = false)
+        public void Damage(Unit u, int n, bool direct = false) => DamageFrom(u, n, direct, null);
+        void DamageFrom(Unit u, int n, bool direct, string source)
         {
             if (u == null || u.Dead || u.Pending || Ended) return;
             SoftHurt(u);
@@ -123,6 +126,7 @@ namespace Sleigh
             if (u.IsPlayer) { Charge("hurt", loss); Charge("blocked", blocked); }
             Cue(loss > 0 ? "hit" : "blocked", u, loss, blocked > 0 ? blocked + " WRAP" : null);
             Cues[Cues.Count - 1].absorbed = blocked;
+            Cues[Cues.Count - 1].effectKey = source;
             if (blocked >= 4 && oldBlock > 0 && u.Block == 0) Cue("wrapBreak", u, blocked, "WRAP BROKEN!");
             Sync(); if (u.Hp <= 0) Kill(u);
         }
@@ -149,7 +153,7 @@ namespace Sleigh
             Cue("attack", src, 0, null, tgt);
             Cues[Cues.Count - 1].wave = wave;
             Damage(tgt, DamageCalc(src, tgt, n));
-            if (thorns && tgt.S("holly") > 0 && !src.Dead && src.Hp > 0) Damage(src, tgt.S("holly"));
+            if (thorns && tgt.S("holly") > 0 && !src.Dead && src.Hp > 0) DamageFrom(src, tgt.S("holly"), false, "holly");
         }
         public void Attack(Unit target, int n, int hits = 1, bool random = false, bool thorns = true)
         {
@@ -174,7 +178,7 @@ namespace Sleigh
         {
             if (Ended) return; Turn++; PlayerPhase = true; Attacks = Skills = Played = 0;
             Player.Block = Run.Has("snowshovel") ? Mathf.Min(Player.Block, 15) : 0;
-            if (Player.S("frostbite") > 0) { Damage(Player, Player.S("frostbite"), true); Player.Set("frostbite", Player.S("frostbite") - 1); if (Ended) return; }
+            if (Player.S("frostbite") > 0) { DamageFrom(Player, Player.S("frostbite"), true, "frostbite"); Player.Set("frostbite", Player.S("frostbite") - 1); if (Ended) return; }
             if (Player.S("cocoa") > 0) Heal(Player, Player.S("cocoa"));
             if (Player.S("choir") > 0) Apply(Player, "might", Player.S("choir"));
             if (Player.S("snowfall") > 0) ApplyAll("frostbite", Player.S("snowfall"));
@@ -366,7 +370,7 @@ namespace Sleigh
                 else { f.Soft = f.SoftHit = false; f.Pips = f.PipMax; Cue("say", f, 0, "GRUMPY AGAIN!"); }
             }
             Check(); if (Ended) return;
-            if (Player.S("candles") > 0) foreach (var f in Foes()) Damage(f, Player.S("candles"));
+            if (Player.S("candles") > 0) foreach (var f in Foes()) DamageFrom(f, Player.S("candles"), false, "candles");
             if (Player.S("tinsel") > 0) Block(Player, Player.S("tinsel"), true);
             Relics("turnEnd"); foreach (var g in Hand) if (g.Id == "naughty") Damage(Player, 2, true);
             Check(); if (Ended) return;
@@ -382,7 +386,7 @@ namespace Sleigh
             {
                 if (Ended) return; if (e.Dead || e.Charmed) continue;
                 e.Block = 0;
-                if (e.S("frostbite") > 0) { Damage(e, e.S("frostbite"), true); e.Set("frostbite", e.S("frostbite") - 1); Check(); if (Ended) return; if (e.Dead) continue; }
+                if (e.S("frostbite") > 0) { DamageFrom(e, e.S("frostbite"), true, "frostbite"); e.Set("frostbite", e.S("frostbite") - 1); Check(); if (Ended) return; if (e.Dead) continue; }
                 if (e.JustSpawned || e.SkipTurn) { e.JustSpawned = e.SkipTurn = false; continue; }
                 ExecuteMove(e, false); Check(); if (Ended) return; if (e.Dead) continue;
                 if (e.S("carol") > 0) Apply(e, "might", e.S("carol"));
@@ -505,7 +509,7 @@ namespace Sleigh
             {
                 case "hotcocoa": Heal(Player, 20); break; case "eggnog": Apply(Player, "might", 2); break; case "cider": Apply(Player, "nimble", 2); break;
                 case "peppermint": GainEnergy(2); break; case "snowflask": Block(Player, 12, true); break;
-                case "cracker": Damage(target, 20); break; case "blizzard": foreach (var f in Foes()) Damage(f, 10); break;
+                case "cracker": Damage(target, 20); break; case "blizzard": foreach (var f in Foes()) DamageFrom(f, 10, false, "blizzard"); break;
                 case "glitter": Apply(target, "brittle", 3); break; case "milk": ApplyAll("soggy", 2); break; case "frostvial": Apply(target, "frostbite", 8); break;
                 case "dough": Draw(3); break; case "elfdust": AddToHand(Run.RandomGift(3), true); break; case "deermilk": GainMaxHP(5); break;
                 case "punch": Apply(Player, "holly", 3); break; case "starlight": Apply(Player, "ribbon", 2); break;
@@ -534,7 +538,7 @@ namespace Sleigh
                 if (hook == "play")
                 { if (r.id == "gingercharm" && gift.type == "atk" && Attacks % 3 == 0) Apply(Player, "might", 1); if (r.id == "lostmitten" && gift.type == "skl" && Skills % 3 == 0) Apply(Player, "nimble", 1); }
                 if (hook == "turnEnd")
-                { if (r.id == "tinselgarland" && Player.Block == 0) Block(Player, 6, true); if (r.id == "pocketwatch" && Played <= 3) PocketBonus = true; if (r.id == "yulelog") Damage(RandomFoe(), 3); }
+                { if (r.id == "tinselgarland" && Player.Block == 0) Block(Player, 6, true); if (r.id == "pocketwatch" && Played <= 3) PocketBonus = true; if (r.id == "yulelog") DamageFrom(RandomFoe(), 3, false, "yulelog"); }
                 if (hook == "enemyDie" && r.id == "churchbell") { GainEnergy(1); Draw(1); }
                 if (hook == "battleEnd") { if (r.id == "cookietin") Heal(Player, 6); if (r.id == "toolbelt") Run.cookies += 15; }
             }
